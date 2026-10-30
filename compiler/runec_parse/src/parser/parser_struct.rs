@@ -4,7 +4,7 @@ use std::num::IntErrorKind;
 use std::vec::IntoIter;
 
 use runec_ast::SpannedStr;
-use runec_ast::ast_type::{SpannedTypeAnnotation, TypeAnnotation};
+use runec_ast::ast_type::{GenericArgument, SpannedTypeAnnotation, TypeAnnotation};
 use runec_ast::expression::{Expr, FloatSuffix, IntSuffix, PrimitiveValue, SpannedExpr};
 use runec_ast::operators::{BinaryOp, UnaryOp};
 use runec_ast::statement::{
@@ -92,6 +92,7 @@ impl<'diag> InnerParseErr<'diag> {
 
 pub struct Parser<'src, 'diag> {
     tokens: Peekable<IntoIter<SpannedToken<'src>>>,
+    pending_generic_closers: Vec<BytePos>,
     source_id: SourceId,
     source_file: &'src Source,
     source_hi: BytePos,
@@ -107,6 +108,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
         let source_file = source_map.get_file(&source_id).unwrap();
         Self {
             tokens: tokens.into_iter().peekable(),
+            pending_generic_closers: Vec::new(),
             source_id,
             source_hi: BytePos::from_usize(source_file.src().len()),
             source_file,
@@ -437,12 +439,91 @@ impl<'src, 'diag> Parser<'src, 'diag> {
         &mut self,
         ty: SpannedTypeAnnotation<'src>,
     ) -> InnerParserResult<'diag, SpannedTypeAnnotation<'src>> {
-        let span = self
-            .tokens
-            .peek()
-            .map_or(ty.span, |token| Span::new(ty.span.lo, token.span.hi, self.source_id));
-        // TODO: Replace this diagnostic with generic type parsing support.
-        Err(Self::unsupported_syntax("generic type annotation", span))
+        expect_token!(self, Token::Lt, Token::Lt.display())?;
+        let lo = ty.span.lo;
+        let mut args = Vec::new();
+
+        loop {
+            if let Some(hi) = self.take_generic_closer() {
+                return Ok(SpannedTypeAnnotation::new(
+                    TypeAnnotation::Generic { ty: Box::new(ty), args: args.into_boxed_slice() },
+                    Span::new(lo, hi, self.source_id),
+                ));
+            }
+
+            if self.tokens.peek().is_none() {
+                return Err(InnerParseErr::without_skip(
+                    Diagnostic::error(DiagMessage::new(super::messages::UNTERMINATED_GENERIC, &[]))
+                        .add_label(DiagLabel::silent_primary(Span::new(
+                            lo,
+                            self.source_hi,
+                            self.source_id,
+                        ))),
+                ));
+            }
+
+            args.push(self.parse_generic_argument()?);
+            if self.tokens.peek().is_some_and(|token| token.node == Token::Comma) {
+                self.tokens.next();
+            } else if self.peek_generic_closer() {
+                continue;
+            } else {
+                let token = self.bump()?;
+                return Err(unexpected_token!(
+                    token,
+                    [Token::Comma.display(), Token::Gt.display()],
+                    *
+                ));
+            }
+        }
+    }
+
+    fn parse_generic_argument(&mut self) -> InnerParserResult<'diag, GenericArgument<'src>> {
+        match self.tokens.peek().map(|token| &token.node) {
+            Some(Token::Ident(_)) => {
+                let token = self.bump()?;
+                let Token::Ident(name) = token.node else { unreachable!() };
+                if self
+                    .tokens
+                    .peek()
+                    .is_some_and(|next| matches!(next.node, Token::Lt | Token::OpenBracket))
+                {
+                    let ty = SpannedTypeAnnotation::new(TypeAnnotation::Ident(name), token.span);
+                    Ok(GenericArgument::Type(self.parse_type_secondary(ty, true)?))
+                } else if self.peek_generic_closer()
+                    || self.tokens.peek().is_some_and(|next| next.node == Token::Comma)
+                {
+                    Ok(GenericArgument::Unresolved(SpannedStr::new(name, token.span)))
+                } else {
+                    let lhs = SpannedExpr::new(Expr::Ident(name), token.span);
+                    Ok(GenericArgument::Expr(
+                        self.parse_expr_from_lhs(lhs, pratt::lbp(&Token::Gt) + 1)?,
+                    ))
+                }
+            }
+            Some(Token::OpenParen) => Ok(GenericArgument::Type(self.parse_type_annotation()?)),
+            _ => Ok(GenericArgument::Expr(self.parse_expr(pratt::lbp(&Token::Gt) + 1)?)),
+        }
+    }
+
+    fn peek_generic_closer(&mut self) -> bool {
+        !self.pending_generic_closers.is_empty()
+            || self.tokens.peek().is_some_and(|token| matches!(token.node, Token::Gt | Token::Shr))
+    }
+
+    fn take_generic_closer(&mut self) -> Option<BytePos> {
+        if let Some(hi) = self.pending_generic_closers.pop() {
+            return Some(hi);
+        }
+        if self.tokens.peek().is_some_and(|token| token.node == Token::Gt) {
+            return self.tokens.next().map(|token| token.span.hi);
+        }
+        if self.tokens.peek().is_some_and(|token| token.node == Token::Shr) {
+            let token = self.tokens.next().expect("peeked generic closer");
+            self.pending_generic_closers.push(token.span.hi);
+            return Some(token.span.lo + 1);
+        }
+        None
     }
 
     pub(super) fn parse_type_annotation(
@@ -555,7 +636,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
     }
 
     fn parse_expr(&mut self, min_bp: u8) -> InnerParserResult<'diag, SpannedExpr<'src>> {
-        let mut lhs = {
+        let lhs = {
             let token = self.peek()?;
             match token.node {
                 Token::Ident(ident) => {
@@ -690,6 +771,14 @@ impl<'src, 'diag> Parser<'src, 'diag> {
             }
         };
 
+        self.parse_expr_from_lhs(lhs, min_bp)
+    }
+
+    fn parse_expr_from_lhs(
+        &mut self,
+        mut lhs: SpannedExpr<'src>,
+        min_bp: u8,
+    ) -> InnerParserResult<'diag, SpannedExpr<'src>> {
         while let Some(op_token) = self.tokens.peek() {
             let op_lbp = pratt::lbp(&op_token.node);
             if op_lbp < min_bp {

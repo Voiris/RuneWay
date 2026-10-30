@@ -44,13 +44,7 @@ fn attribute_access_expr<'src>(source_id: SourceId) -> SpannedExpr<'src> {
 
 #[test]
 fn unfinished_syntax_reports_diagnostics() {
-    let cases = [
-        "act main(value: true) {}",
-        "act main(value: Item<Other>) {}",
-        "value::item;",
-        "value[0];",
-        "Value {};",
-    ];
+    let cases = ["act main(value: true) {}", "value::item;", "value[0];", "Value {};"];
 
     for source in cases {
         let (source_map, source_id) = generate_source(source);
@@ -60,6 +54,39 @@ fn unfinished_syntax_reports_diagnostics() {
         assert!(!result.diags.is_empty(), "expected a diagnostic for `{source}`");
         assert!(result.diags[0].message.message.contains("not supported yet"));
     }
+}
+
+#[test]
+fn parses_type_value_and_unresolved_generic_arguments() {
+    let (source_map, source_id) =
+        generate_source("act main(value: Wrapper<Option<int>, CONST_VALUE, ROWS * COLS, 8>) {}");
+    let tokens = lex_source(&source_map, source_id);
+    let result = Parser::new(tokens, source_id, &source_map).parse_full();
+
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
+    let Stmt::DefineFunction { args, .. } = &result.stmts[0].node else {
+        panic!("expected function");
+    };
+    let TypeAnnotation::Generic { args: generic_args, .. } = &args[0].ty.node else {
+        panic!("expected generic type");
+    };
+
+    assert!(matches!(generic_args[0], GenericArgument::Type(_)));
+    assert!(matches!(
+        &generic_args[1],
+        GenericArgument::Unresolved(name) if name.node == "CONST_VALUE"
+    ));
+    assert!(matches!(generic_args[2], GenericArgument::Expr(_)));
+    assert!(matches!(generic_args[3], GenericArgument::Expr(_)));
+}
+
+#[test]
+fn parses_adjacent_nested_generic_closers() {
+    let (source_map, source_id) = generate_source("act main(value: Wrapper<Option<int>>) {}");
+    let tokens = lex_source(&source_map, source_id);
+    let result = Parser::new(tokens, source_id, &source_map).parse_full();
+
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
 }
 
 #[test]
