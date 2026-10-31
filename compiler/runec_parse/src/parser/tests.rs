@@ -44,7 +44,7 @@ fn attribute_access_expr<'src>(source_id: SourceId) -> SpannedExpr<'src> {
 
 #[test]
 fn unfinished_syntax_reports_diagnostics() {
-    let cases = ["act main(value: true) {}", "value::item;", "value[0];", "Value {};"];
+    let cases = ["act main(value: true) {}", "value[0];", "Value {};"];
 
     for source in cases {
         let (source_map, source_id) = generate_source(source);
@@ -54,6 +54,33 @@ fn unfinished_syntax_reports_diagnostics() {
         assert!(!result.diags.is_empty(), "expected a diagnostic for `{source}`");
         assert!(result.diags[0].message.message.contains("not supported yet"));
     }
+}
+
+#[test]
+fn parses_path_expression_and_call() {
+    let (source_map, source_id) = generate_source("module::nested::function()");
+    let tokens = lex_source(&source_map, source_id);
+    let result = Parser::new(tokens, source_id, &source_map).parse_full();
+
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
+    let Stmt::TailExpr(expr) = &result.stmts[0].node else {
+        panic!("expected tail expression");
+    };
+    let Expr::Call { callee, args } = &expr.node else {
+        panic!("expected call expression");
+    };
+    let Expr::Path(segments) = &callee.node else {
+        panic!("expected path callee");
+    };
+
+    assert!(args.is_empty());
+    assert_eq!(
+        segments.iter().map(|segment| segment.node).collect::<Vec<_>>(),
+        ["module", "nested", "function"]
+    );
+    assert_eq!(segments[0].span.range(), 0..6);
+    assert_eq!(segments[2].span.range(), 16..24);
+    assert_eq!(callee.span.range(), 0..24);
 }
 
 #[test]

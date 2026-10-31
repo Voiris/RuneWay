@@ -877,8 +877,23 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                     )
                 }
                 Token::DColon => {
-                    // TODO: Replace this diagnostic with path expression parsing support.
-                    return Err(Self::unsupported_syntax("path expression", op_token.span));
+                    self.tokens.next();
+                    let segment = expect_token!(self, Token::Ident(..), token_display::IDENTIFIER)?;
+                    let segment_span = segment.span;
+                    let Token::Ident(name) = segment.node else { unreachable!() };
+                    let lo = lhs.span.lo;
+                    let mut segments = match lhs.node {
+                        Expr::Ident(name) => vec![SpannedStr::new(name, lhs.span)],
+                        Expr::Path(segments) => segments.into_vec(),
+                        _ => {
+                            return Err(Self::unsupported_syntax("path expression base", lhs.span));
+                        }
+                    };
+                    segments.push(SpannedStr::new(name, segment_span));
+                    lhs = SpannedExpr::new(
+                        Expr::Path(segments.into_boxed_slice()),
+                        Span::new(lo, segment_span.hi, self.source_id),
+                    );
                 }
                 Token::OpenBracket => {
                     // TODO: Replace this diagnostic with index expression parsing support.
