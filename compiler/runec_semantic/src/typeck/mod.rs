@@ -73,6 +73,7 @@ impl<'src> TypeInfo<'src> {
             HirExpr::Literal(literal) => ty_of_literal(literal),
             HirExpr::Resolved(res) => self.ty_of_res(function, *res),
             HirExpr::Call { callee, .. } => self.call_return_ty(function, callee),
+            HirExpr::Binary { .. } => Ty::Unknown,
             HirExpr::Block(block) => self.ty_of_block(function, block),
             HirExpr::Path(_) => Ty::Unknown,
         }
@@ -221,6 +222,11 @@ impl<'src> TypeChecker<'src> {
             HirExpr::Block(block) => {
                 self.check_block(function, block);
                 self.info.ty_of_block(function, block)
+            }
+            HirExpr::Binary { lhs, rhs, .. } => {
+                self.check_expr(function, lhs);
+                self.check_expr(function, rhs);
+                Ty::Unknown
             }
             HirExpr::Call { callee, args } => self.check_call(function, callee, args, expr.span),
         }

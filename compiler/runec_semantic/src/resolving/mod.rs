@@ -170,6 +170,10 @@ impl<'src> Resolver<'src> {
                     self.resolve_expr(arg, locals);
                 }
             }
+            HirExpr::Binary { lhs, rhs, .. } => {
+                self.resolve_expr(lhs, locals);
+                self.resolve_expr(rhs, locals);
+            }
             HirExpr::Block(block) => self.resolve_block(block, locals),
             HirExpr::Error | HirExpr::Literal(_) | HirExpr::Resolved(_) => {}
         }

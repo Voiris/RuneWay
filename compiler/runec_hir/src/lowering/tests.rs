@@ -2,13 +2,14 @@ use std::borrow::Cow;
 
 use runec_ast::ast_type::{SpannedTypeAnnotation, TypeAnnotation};
 use runec_ast::expression::{Expr, PrimitiveValue, SpannedExpr};
+use runec_ast::operators::BinaryOp;
 use runec_ast::statement::{DestructPattern, FunctionArg, SpannedStmt, SpannedStmtBlock, Stmt};
 use runec_source::byte_pos::BytePos;
 use runec_source::source_map::SourceId;
 use runec_source::span::{Span, Spanned};
 
 use super::HirLowerer;
-use crate::expression::{HirExpr, HirLiteral};
+use crate::expression::{HirBinaryOp, HirExpr, HirLiteral};
 use crate::ids::HirId;
 use crate::item::HirItem;
 use crate::statement::HirStmt;
@@ -44,6 +45,30 @@ fn ident_expr(name: &str) -> SpannedExpr<'_> {
 }
 fn int_expr(v: u128) -> SpannedExpr<'static> {
     s(Expr::Primitive(PrimitiveValue::Int { value: v, suffix: None }))
+}
+
+#[test]
+fn lowers_binary_expression_operands() {
+    let binary = s(Expr::Binary {
+        lhs: Box::new(ident_expr("left")),
+        rhs: Box::new(int_expr(2)),
+        op: BinaryOp::Add,
+    });
+    let body = s(Box::new([s(Stmt::TailExpr(binary))]) as Box<[_]>);
+    let stmts = [fn_stmt("main", Box::new([]), ident_ty("int"), body)];
+    let result = HirLowerer::new().lower(&stmts);
+
+    assert!(result.diags.is_empty());
+    let HirItem::Function(function) = result.map.get(HirId::from_usize(0)) else {
+        panic!("expected function");
+    };
+    let HirExpr::Binary { lhs, rhs, op } = &function.body.tail.as_ref().unwrap().node else {
+        panic!("expected binary expression");
+    };
+
+    assert_eq!(*op, HirBinaryOp::Add);
+    assert!(matches!(lhs.node, HirExpr::Path(_)));
+    assert!(matches!(rhs.node, HirExpr::Literal(HirLiteral::Int { value: 2, .. })));
 }
 
 fn fn_stmt<'a>(

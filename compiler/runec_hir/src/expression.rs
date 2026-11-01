@@ -23,10 +23,37 @@ pub enum HirExpr<'src> {
         args: Box<[SpannedHirExpr<'src>]>,
     },
 
+    Binary {
+        lhs: Box<SpannedHirExpr<'src>>,
+        rhs: Box<SpannedHirExpr<'src>>,
+        op: HirBinaryOp,
+    },
+
     Block(HirBlock<'src>),
 }
 
 pub type SpannedHirExpr<'src> = Spanned<HirExpr<'src>>;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum HirBinaryOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Or,
+    And,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    BitOr,
+    BitAnd,
+    BitXor,
+    Shl,
+    Shr,
+}
 
 #[derive(Debug, PartialEq)]
 pub enum HirLiteral<'src> {

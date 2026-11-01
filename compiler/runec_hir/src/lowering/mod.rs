@@ -1,13 +1,14 @@
 use runec_ast::SpannedStr;
 use runec_ast::ast_type::{SpannedTypeAnnotation, TypeAnnotation};
 use runec_ast::expression::{Expr, PrimitiveValue, SpannedExpr};
+use runec_ast::operators::BinaryOp;
 use runec_ast::statement::{DestructPattern, SpannedStmt, SpannedStmtBlock, Stmt};
 use runec_errors::diagnostics::Diagnostic;
 use runec_errors::labels::DiagLabel;
 use runec_errors::message::DiagMessage;
 use runec_source::span::{Span, Spanned};
 
-use crate::expression::{HirExpr, HirLiteral, SpannedHirExpr};
+use crate::expression::{HirBinaryOp, HirExpr, HirLiteral, SpannedHirExpr};
 use crate::item::{HirFunction, HirFunctionParam, HirItem};
 use crate::map::HirMap;
 use crate::path::{HirPath, HirPathSegment};
@@ -153,11 +154,16 @@ impl<'src, 'diag> HirLowerer<'src, 'diag> {
                 args: args.iter().map(|a| self.lower_expr(a)).collect(),
             },
 
+            Expr::Binary { lhs, rhs, op } => HirExpr::Binary {
+                lhs: Box::new(self.lower_expr(lhs)),
+                rhs: Box::new(self.lower_expr(rhs)),
+                op: Self::lower_binary_op(op),
+            },
+
             Expr::Block(b) => HirExpr::Block(self.lower_block(b)),
 
             Expr::If(_)
             | Expr::TypeCast { .. }
-            | Expr::Binary { .. }
             | Expr::Unary { .. }
             | Expr::Tuple(_)
             | Expr::FullyDefinedArray(_)
@@ -169,6 +175,28 @@ impl<'src, 'diag> HirLowerer<'src, 'diag> {
             }
         };
         Spanned::new(hir, expr.span)
+    }
+
+    fn lower_binary_op(op: &BinaryOp) -> HirBinaryOp {
+        match op {
+            BinaryOp::Add => HirBinaryOp::Add,
+            BinaryOp::Sub => HirBinaryOp::Sub,
+            BinaryOp::Mul => HirBinaryOp::Mul,
+            BinaryOp::Div => HirBinaryOp::Div,
+            BinaryOp::Or => HirBinaryOp::Or,
+            BinaryOp::And => HirBinaryOp::And,
+            BinaryOp::Eq => HirBinaryOp::Eq,
+            BinaryOp::Ne => HirBinaryOp::Ne,
+            BinaryOp::Lt => HirBinaryOp::Lt,
+            BinaryOp::Le => HirBinaryOp::Le,
+            BinaryOp::Gt => HirBinaryOp::Gt,
+            BinaryOp::Ge => HirBinaryOp::Ge,
+            BinaryOp::BitOr => HirBinaryOp::BitOr,
+            BinaryOp::BitAnd => HirBinaryOp::BitAnd,
+            BinaryOp::BitXor => HirBinaryOp::BitXor,
+            BinaryOp::Shl => HirBinaryOp::Shl,
+            BinaryOp::Shr => HirBinaryOp::Shr,
+        }
     }
 
     fn lower_literal(p: &PrimitiveValue<'src>) -> HirLiteral<'src> {
