@@ -8,7 +8,7 @@ use runec_builtins::{
 use runec_errors::diagnostics::Diagnostic;
 use runec_errors::labels::DiagLabel;
 use runec_errors::message::DiagMessage;
-use runec_hir::expression::{HirExpr, HirLiteral, SpannedHirExpr};
+use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral, SpannedHirExpr};
 use runec_hir::ids::{HirId, HirLocalId};
 use runec_hir::item::{HirFunction, HirItem};
 use runec_hir::map::HirMap;
@@ -73,7 +73,11 @@ impl<'src> TypeInfo<'src> {
             HirExpr::Literal(literal) => ty_of_literal(literal),
             HirExpr::Resolved(res) => self.ty_of_res(function, *res),
             HirExpr::Call { callee, .. } => self.call_return_ty(function, callee),
-            HirExpr::Binary { .. } => Ty::Unknown,
+            HirExpr::Binary { lhs, rhs, op } => binary_result_ty(
+                *op,
+                self.ty_of_expr(function, lhs),
+                self.ty_of_expr(function, rhs),
+            ),
             HirExpr::Block(block) => self.ty_of_block(function, block),
             HirExpr::Path(_) => Ty::Unknown,
         }
@@ -223,10 +227,8 @@ impl<'src> TypeChecker<'src> {
                 self.check_block(function, block);
                 self.info.ty_of_block(function, block)
             }
-            HirExpr::Binary { lhs, rhs, .. } => {
-                self.check_expr(function, lhs);
-                self.check_expr(function, rhs);
-                Ty::Unknown
+            HirExpr::Binary { lhs, rhs, op } => {
+                self.check_binary(function, lhs, rhs, *op, expr.span)
             }
             HirExpr::Call { callee, args } => self.check_call(function, callee, args, expr.span),
         }
@@ -294,6 +296,36 @@ impl<'src> TypeChecker<'src> {
                 Ty::Unknown
             }
         }
+    }
+
+    fn check_binary(
+        &mut self,
+        function: HirId,
+        lhs: &SpannedHirExpr<'src>,
+        rhs: &SpannedHirExpr<'src>,
+        op: HirBinaryOp,
+        span: Span,
+    ) -> Ty {
+        let lhs_ty = self.check_expr(function, lhs);
+        let rhs_ty = self.check_expr(function, rhs);
+        let result = binary_result_ty(op, lhs_ty.clone(), rhs_ty.clone());
+        if result != Ty::Unknown || lhs_ty == Ty::Unknown || rhs_ty == Ty::Unknown {
+            return result;
+        }
+
+        let operator = binary_operator_name(op);
+        if op == HirBinaryOp::Add {
+            let lhs = format!("{lhs_ty:?}");
+            let rhs = format!("{rhs_ty:?}");
+            self.push_diag(
+                messages::INVALID_BINARY_OPERANDS,
+                &[("operator", operator), ("lhs", &lhs), ("rhs", &rhs)],
+                span,
+            );
+        } else {
+            self.push_diag(messages::UNSUPPORTED_BINARY_OPERATOR, &[("operator", operator)], span);
+        }
+        Ty::Unknown
     }
 
     fn check_arg_count(&mut self, span: Span, expected: usize, actual: usize) {
@@ -378,6 +410,35 @@ fn builtin_return_ty(ret: BuiltinReturn) -> Ty {
     }
 }
 
+fn binary_result_ty(op: HirBinaryOp, lhs: Ty, rhs: Ty) -> Ty {
+    match (op, &lhs, &rhs) {
+        (HirBinaryOp::Add, Ty::Int { .. }, Ty::Int { .. }) if lhs == rhs => lhs,
+        _ => Ty::Unknown,
+    }
+}
+
+fn binary_operator_name(op: HirBinaryOp) -> &'static str {
+    match op {
+        HirBinaryOp::Add => "+",
+        HirBinaryOp::Sub => "-",
+        HirBinaryOp::Mul => "*",
+        HirBinaryOp::Div => "/",
+        HirBinaryOp::Or => "||",
+        HirBinaryOp::And => "&&",
+        HirBinaryOp::Eq => "==",
+        HirBinaryOp::Ne => "!=",
+        HirBinaryOp::Lt => "<",
+        HirBinaryOp::Le => "<=",
+        HirBinaryOp::Gt => ">",
+        HirBinaryOp::Ge => ">=",
+        HirBinaryOp::BitOr => "|",
+        HirBinaryOp::BitAnd => "&",
+        HirBinaryOp::BitXor => "^",
+        HirBinaryOp::Shl => "<<",
+        HirBinaryOp::Shr => ">>",
+    }
+}
+
 fn ty_implements(ty: &Ty, contract_id: ContractId) -> bool {
     let primitive = match ty {
         Ty::Str => PrimitiveType::Str,
@@ -456,7 +517,7 @@ mod tests {
     use runec_ast::SpannedStr;
     use runec_ast::expression::{FloatSuffix, IntSuffix};
     use runec_builtins::{PRINTLN, TypeBits};
-    use runec_hir::expression::{HirExpr, HirLiteral};
+    use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral};
     use runec_hir::ids::HirId;
     use runec_hir::item::{HirFunction, HirItem};
     use runec_hir::map::HirMap;
@@ -526,6 +587,56 @@ mod tests {
         assert_eq!(result.diags[0].labels[0].span, sp(0, 0));
         assert!(result.diags[0].message.message.contains("expected type"));
         assert!(result.diags[0].message.message.contains("Bool"));
+    }
+
+    #[test]
+    fn accepts_matching_integer_addition() {
+        let function_id = HirId::from_usize(0);
+        let addition = s(HirExpr::Binary {
+            lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 20, suffix: None }))),
+            rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 22, suffix: None }))),
+            op: HirBinaryOp::Add,
+        });
+        let mut hir = HirMap::new();
+        hir.push(function_with_tail(addition));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert!(result.diags.is_empty());
+        let HirItem::Function(function) = hir.get(function_id) else {
+            panic!("expected function");
+        };
+        assert_eq!(
+            result.info.ty_of_expr(function_id, function.body.tail.as_ref().unwrap()),
+            Ty::Int { signed: true, bits: TypeBits::B32 }
+        );
+    }
+
+    #[test]
+    fn rejects_mismatched_addition_operands() {
+        let addition = s(HirExpr::Binary {
+            lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 1, suffix: None }))),
+            rhs: Box::new(s(HirExpr::Literal(HirLiteral::Bool(true)))),
+            op: HirBinaryOp::Add,
+        });
+        let mut hir = HirMap::new();
+        hir.push(function_with_tail(addition));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert_eq!(result.diags.len(), 1);
+        assert!(result.diags[0].message.message.contains("cannot apply `+`"));
+    }
+
+    fn function_with_tail(tail: Spanned<HirExpr<'static>>) -> HirItem<'static> {
+        HirItem::Function(HirFunction {
+            id: HirId::from_usize(0),
+            name: SpannedStr::new("main", sp(0, 0)),
+            params: Box::new([]),
+            ret_ty: s(HirType::Primitive(HirPrimitiveTy::I32)),
+            body: HirBlock { stmts: Box::new([]), tail: Some(Box::new(tail)), span: sp(0, 0) },
+            span: sp(0, 0),
+        })
     }
 
     #[test]
