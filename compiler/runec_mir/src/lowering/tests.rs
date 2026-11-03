@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use runec_abi::RUNTIME_PRINT;
 use runec_ast::SpannedStr;
 use runec_builtins::{PRINT, TypeBits};
-use runec_hir::expression::{HirExpr, HirLiteral};
+use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral};
 use runec_hir::ids::{HirId, HirLocalId};
 use runec_hir::item::{HirFunction, HirItem};
 use runec_hir::map::HirMap;
@@ -15,7 +15,7 @@ use runec_source::byte_pos::BytePos;
 use runec_source::source_map::SourceId;
 use runec_source::span::{Span, Spanned};
 
-use crate::block::{MirRvalue, MirStmt, MirTerminator};
+use crate::block::{MirBinaryOp, MirRvalue, MirStmt, MirTerminator};
 use crate::constant::MirConstant;
 use crate::function::MirCallee;
 use crate::lowering::MirLowerer;
@@ -66,6 +66,35 @@ fn function_with_ret_ty(
 
 fn empty_body() -> HirBlock<'static> {
     HirBlock { stmts: Box::new([]), tail: None, span: dummy() }
+}
+
+#[test]
+fn lowers_integer_addition_to_binary_rvalue() {
+    let addition = s(HirExpr::Binary {
+        lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 20, suffix: None }))),
+        rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 22, suffix: None }))),
+        op: HirBinaryOp::Add,
+    });
+    let mut hir = HirMap::new();
+    hir.push(function_with_ret_ty(
+        HirId::from_usize(0),
+        "main",
+        s(HirType::Primitive(HirPrimitiveTy::I32)),
+        HirBlock { stmts: Box::new([]), tail: Some(Box::new(addition)), span: dummy() },
+    ));
+
+    let typeck = TypeChecker::new().check(&hir);
+    assert!(typeck.diags.is_empty());
+    let result = MirLowerer::new(&typeck.info).lower(&hir);
+
+    assert!(result.diags.is_empty());
+    let function = &result.module.functions[0];
+    let MirStmt::Assign { rhs, .. } = &function.blocks[0].stmts[0];
+    assert!(matches!(rhs, MirRvalue::Binary { op: MirBinaryOp::Add, .. }));
+    assert!(matches!(
+        function.blocks[0].terminator,
+        MirTerminator::Return(Some(MirOperand::Copy(_)))
+    ));
 }
 
 #[test]

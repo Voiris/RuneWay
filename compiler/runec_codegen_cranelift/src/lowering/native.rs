@@ -158,6 +158,9 @@ fn compile_function<M: Module>(
                 let call = builder.ins().call(func_ref, &call_args);
                 builder.inst_results(call).to_vec()
             }
+            MirRvalue::Binary { .. } => {
+                return Err(error(messages::UNSUPPORTED_RVALUE, &[], *span));
+            }
         };
         let vars = &locals[dst.local.to_usize()];
         if vars.len() != values.len() {

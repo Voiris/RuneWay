@@ -7,7 +7,7 @@ pub mod module;
 pub mod operand;
 pub mod ty;
 
-pub use block::{MirBlock, MirRvalue, MirStmt, MirTerminator};
+pub use block::{MirBinaryOp, MirBlock, MirRvalue, MirStmt, MirTerminator};
 pub use constant::MirConstant;
 pub use function::{MirCallee, MirFunction, MirLocal};
 pub use ids::{MirBlockId, MirConstantId, MirFunctionId, MirLocalId};

@@ -4,7 +4,7 @@ use runec_builtins::{BuiltinLowering, builtin_decl};
 use runec_errors::diagnostics::Diagnostic;
 use runec_errors::labels::DiagLabel;
 use runec_errors::message::DiagMessage;
-use runec_hir::expression::{HirExpr, HirLiteral, SpannedHirExpr};
+use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral, SpannedHirExpr};
 use runec_hir::ids::{HirId, HirLocalId};
 use runec_hir::item::{HirFunction, HirItem};
 use runec_hir::map::HirMap;
@@ -13,7 +13,7 @@ use runec_hir::statement::{HirBlock, HirStmt};
 use runec_semantic::typeck::{Ty, TypeInfo};
 use runec_source::span::Span;
 
-use crate::block::{MirBlock, MirRvalue, MirStmt, MirTerminator};
+use crate::block::{MirBinaryOp, MirBlock, MirRvalue, MirStmt, MirTerminator};
 use crate::constant::MirConstant;
 use crate::function::{MirCallee, MirFunction};
 use crate::ids::MirLocalId;
@@ -210,8 +210,37 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
                 None
             }
             HirExpr::Call { callee, args } => self.lower_call(expr, callee, args, ctx),
+            HirExpr::Binary { lhs, rhs, op } => self.lower_binary(expr, lhs, rhs, *op, ctx),
             HirExpr::Error => None,
         }
+    }
+
+    fn lower_binary(
+        &mut self,
+        expr: &SpannedHirExpr<'src>,
+        lhs: &SpannedHirExpr<'src>,
+        rhs: &SpannedHirExpr<'src>,
+        op: HirBinaryOp,
+        ctx: &mut FunctionLowerCtx<'src, '_>,
+    ) -> Option<MirOperand> {
+        if op != HirBinaryOp::Add {
+            self.push_unsupported_expr(expr.span, "binary operator");
+            return None;
+        }
+        let lhs = self.lower_expr(lhs, ctx)?;
+        let rhs = self.lower_expr(rhs, ctx)?;
+        let ty = self.type_info.ty_of_expr(ctx.function, expr);
+        let Some(MirTy::Int(ty)) = lower_ty(&ty) else {
+            self.push_unsupported_type(expr.span, &ty);
+            return None;
+        };
+        let dst = ctx.lowered.push_local(None, MirTy::Int(ty), expr.span);
+        ctx.block.stmts.push(MirStmt::Assign {
+            dst: MirPlace::new(dst),
+            rhs: MirRvalue::Binary { op: MirBinaryOp::Add, lhs, rhs },
+            span: expr.span,
+        });
+        Some(MirOperand::Copy(MirPlace::new(dst)))
     }
 
     fn lower_call(

@@ -24,6 +24,12 @@ pub enum MirStmt {
 pub enum MirRvalue {
     Use(MirOperand),
     Call { callee: MirCallee, args: Box<[MirOperand]> },
+    Binary { op: MirBinaryOp, lhs: MirOperand, rhs: MirOperand },
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum MirBinaryOp {
+    Add,
 }
 
 #[derive(Debug, Clone, PartialEq)]
