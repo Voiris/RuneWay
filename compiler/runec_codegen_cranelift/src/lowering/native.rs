@@ -6,8 +6,8 @@ use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use runec_abi::{RuntimeFunctionDecl, RuntimeFunctionId, runtime_function};
 use runec_hir::ids::HirId;
 use runec_mir::{
-    MirCallee, MirConstant, MirFunction, MirFunctionId, MirImmediate, MirModule, MirOperand,
-    MirRvalue, MirStmt, MirTerminator, MirTy,
+    MirBinaryOp, MirCallee, MirConstant, MirFunction, MirFunctionId, MirImmediate, MirModule,
+    MirOperand, MirRvalue, MirStmt, MirTerminator, MirTy,
 };
 
 use crate::diagnostics::{CodegenResult, backend, error, messages};
@@ -158,8 +158,15 @@ fn compile_function<M: Module>(
                 let call = builder.ins().call(func_ref, &call_args);
                 builder.inst_results(call).to_vec()
             }
-            MirRvalue::Binary { .. } => {
-                return Err(error(messages::UNSUPPORTED_RVALUE, &[], *span));
+            MirRvalue::Binary { op, lhs, rhs } => {
+                let lhs = lower_operand(&mut builder, module, lhs, &locals, constants, *span)?;
+                let rhs = lower_operand(&mut builder, module, rhs, &locals, constants, *span)?;
+                if lhs.len() != 1 || rhs.len() != 1 {
+                    return Err(error(messages::ABI_ARITY_MISMATCH, &[], *span));
+                }
+                match op {
+                    MirBinaryOp::Add => vec![builder.ins().iadd(lhs[0], rhs[0])],
+                }
             }
         };
         let vars = &locals[dst.local.to_usize()];

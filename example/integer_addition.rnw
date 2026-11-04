@@ -1,0 +1,3 @@
+act main() {
+    let value: int = 20 + 22;
+}

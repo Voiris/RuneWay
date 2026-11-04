@@ -9,6 +9,5 @@ define_messages! {
     MISSING_ENTRY_BLOCK => "missing MIR entry block during code generation",
     UNKNOWN_FUNCTION => "unknown function { function } during code generation",
     ABI_ARITY_MISMATCH => "assignment ABI arity mismatch during code generation",
-    UNSUPPORTED_RVALUE => "unsupported MIR rvalue during code generation",
     BACKEND_FAILURE => "code generation backend failed: { error }",
 }
