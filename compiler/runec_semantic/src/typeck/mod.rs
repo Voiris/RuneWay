@@ -314,7 +314,7 @@ impl<'src> TypeChecker<'src> {
         }
 
         let operator = binary_operator_name(op);
-        if op == HirBinaryOp::Add {
+        if matches!(op, HirBinaryOp::Add | HirBinaryOp::Sub) {
             let lhs = format!("{lhs_ty:?}");
             let rhs = format!("{rhs_ty:?}");
             self.push_diag(
@@ -412,7 +412,7 @@ fn builtin_return_ty(ret: BuiltinReturn) -> Ty {
 
 fn binary_result_ty(op: HirBinaryOp, lhs: Ty, rhs: Ty) -> Ty {
     match (op, &lhs, &rhs) {
-        (HirBinaryOp::Add, Ty::Int { .. }, Ty::Int { .. }) if lhs == rhs => lhs,
+        (HirBinaryOp::Add | HirBinaryOp::Sub, Ty::Int { .. }, Ty::Int { .. }) if lhs == rhs => lhs,
         _ => Ty::Unknown,
     }
 }
@@ -626,6 +626,21 @@ mod tests {
 
         assert_eq!(result.diags.len(), 1);
         assert!(result.diags[0].message.message.contains("cannot apply `+`"));
+    }
+
+    #[test]
+    fn accepts_matching_integer_subtraction() {
+        let subtraction = s(HirExpr::Binary {
+            lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 22, suffix: None }))),
+            rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 20, suffix: None }))),
+            op: HirBinaryOp::Sub,
+        });
+        let mut hir = HirMap::new();
+        hir.push(function_with_tail(subtraction));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert!(result.diags.is_empty());
     }
 
     fn function_with_tail(tail: Spanned<HirExpr<'static>>) -> HirItem<'static> {

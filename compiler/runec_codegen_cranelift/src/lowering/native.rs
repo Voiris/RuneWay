@@ -166,6 +166,7 @@ fn compile_function<M: Module>(
                 }
                 match op {
                     MirBinaryOp::Add => vec![builder.ins().iadd(lhs[0], rhs[0])],
+                    MirBinaryOp::Sub => vec![builder.ins().isub(lhs[0], rhs[0])],
                 }
             }
         };

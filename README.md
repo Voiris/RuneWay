@@ -15,7 +15,7 @@
 - [x] Primitive literals (`int`, `float`, `bool`, `char`, `string`)
 - [x] Static type annotations in functions (`act f(x: int) -> int`)
 - [x] Tuple and array type annotations
-- [x] Integer addition (`left + right`)
+- [x] Integer addition and subtraction (`left + right`, `left - right`)
 - [ ] Remaining binary and unary operations
 - [ ] String Interpolation (`f"..."`, `r"..."`, `fr"..."`)
 - [ ] Logic and Loops (`if`, `while`, `for`, `loop`)

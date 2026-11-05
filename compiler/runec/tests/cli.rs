@@ -12,7 +12,7 @@ fn hello_world() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example/hello_world.rnw")
 }
 
-fn integer_addition() -> PathBuf {
+fn integer_arithmetic() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example/integer_addition.rnw")
 }
 
@@ -33,8 +33,8 @@ fn jit_runs_compilation_unit_and_accepts_program_arguments() {
 }
 
 #[test]
-fn jit_compiles_integer_addition() {
-    let output = Command::new(runec()).arg(integer_addition()).arg("--jit").output().unwrap();
+fn jit_compiles_integer_arithmetic() {
+    let output = Command::new(runec()).arg(integer_arithmetic()).arg("--jit").output().unwrap();
 
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(output.stdout.is_empty());

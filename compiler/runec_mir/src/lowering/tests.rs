@@ -98,6 +98,29 @@ fn lowers_integer_addition_to_binary_rvalue() {
 }
 
 #[test]
+fn lowers_integer_subtraction_to_binary_rvalue() {
+    let subtraction = s(HirExpr::Binary {
+        lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 22, suffix: None }))),
+        rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 20, suffix: None }))),
+        op: HirBinaryOp::Sub,
+    });
+    let mut hir = HirMap::new();
+    hir.push(function_with_ret_ty(
+        HirId::from_usize(0),
+        "main",
+        s(HirType::Primitive(HirPrimitiveTy::I32)),
+        HirBlock { stmts: Box::new([]), tail: Some(Box::new(subtraction)), span: dummy() },
+    ));
+
+    let typeck = TypeChecker::new().check(&hir);
+    let result = MirLowerer::new(&typeck.info).lower(&hir);
+
+    assert!(result.diags.is_empty());
+    let MirStmt::Assign { rhs, .. } = &result.module.functions[0].blocks[0].stmts[0];
+    assert!(matches!(rhs, MirRvalue::Binary { op: MirBinaryOp::Sub, .. }));
+}
+
+#[test]
 fn unsupported_return_type_error_preserves_span() {
     let return_span = sp(10, 15);
     let mut hir = HirMap::new();

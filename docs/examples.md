@@ -3,7 +3,7 @@
 Example RuneWay programs live in the `example` directory.
 
 - `hello_world.rnw` shows a minimal entry point and string output.
-- `integer_addition.rnw` shows integer addition in a local binding.
+- `integer_addition.rnw` shows integer addition and subtraction in local bindings.
 - `core_use.rnw` shows importing a core function and calling it after printing a value.
 - `typed_add.rnw` shows typed parameters, integer addition, and a returned value.
 - `main.rnw` is a small scratch program used while developing parser and frontend behavior.

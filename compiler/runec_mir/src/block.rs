@@ -30,6 +30,7 @@ pub enum MirRvalue {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum MirBinaryOp {
     Add,
+    Sub,
 }
 
 #[derive(Debug, Clone, PartialEq)]

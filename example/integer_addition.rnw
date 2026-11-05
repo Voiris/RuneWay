@@ -1,3 +1,4 @@
 act main() {
-    let value: int = 20 + 22;
+    let sum: int = 20 + 22;
+    let difference: int = 22 - 20;
 }
