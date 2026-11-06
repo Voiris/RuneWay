@@ -314,7 +314,7 @@ impl<'src> TypeChecker<'src> {
         }
 
         let operator = binary_operator_name(op);
-        if matches!(op, HirBinaryOp::Add | HirBinaryOp::Sub) {
+        if matches!(op, HirBinaryOp::Add | HirBinaryOp::Sub | HirBinaryOp::Mul | HirBinaryOp::Div) {
             let lhs = format!("{lhs_ty:?}");
             let rhs = format!("{rhs_ty:?}");
             self.push_diag(
@@ -412,7 +412,11 @@ fn builtin_return_ty(ret: BuiltinReturn) -> Ty {
 
 fn binary_result_ty(op: HirBinaryOp, lhs: Ty, rhs: Ty) -> Ty {
     match (op, &lhs, &rhs) {
-        (HirBinaryOp::Add | HirBinaryOp::Sub, Ty::Int { .. }, Ty::Int { .. }) if lhs == rhs => lhs,
+        (
+            HirBinaryOp::Add | HirBinaryOp::Sub | HirBinaryOp::Mul | HirBinaryOp::Div,
+            Ty::Int { .. },
+            Ty::Int { .. },
+        ) if lhs == rhs => lhs,
         _ => Ty::Unknown,
     }
 }
@@ -641,6 +645,23 @@ mod tests {
         let result = TypeChecker::new().check(&hir);
 
         assert!(result.diags.is_empty());
+    }
+
+    #[test]
+    fn accepts_matching_integer_multiplication_and_division() {
+        for op in [HirBinaryOp::Mul, HirBinaryOp::Div] {
+            let expression = s(HirExpr::Binary {
+                lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 21, suffix: None }))),
+                rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 3, suffix: None }))),
+                op,
+            });
+            let mut hir = HirMap::new();
+            hir.push(function_with_tail(expression));
+
+            let result = TypeChecker::new().check(&hir);
+
+            assert!(result.diags.is_empty(), "{op:?}: {:?}", result.diags);
+        }
     }
 
     fn function_with_tail(tail: Spanned<HirExpr<'static>>) -> HirItem<'static> {
