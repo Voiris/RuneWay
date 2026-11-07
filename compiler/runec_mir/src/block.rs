@@ -31,6 +31,8 @@ pub enum MirRvalue {
 pub enum MirBinaryOp {
     Add,
     Sub,
+    Mul,
+    Div { signed: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -223,20 +223,22 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
         op: HirBinaryOp,
         ctx: &mut FunctionLowerCtx<'src, '_>,
     ) -> Option<MirOperand> {
-        let op = match op {
-            HirBinaryOp::Add => MirBinaryOp::Add,
-            HirBinaryOp::Sub => MirBinaryOp::Sub,
-            _ => {
-                self.push_unsupported_expr(expr.span, "binary operator");
-                return None;
-            }
-        };
         let lhs = self.lower_expr(lhs, ctx)?;
         let rhs = self.lower_expr(rhs, ctx)?;
         let ty = self.type_info.ty_of_expr(ctx.function, expr);
         let Some(MirTy::Int(ty)) = lower_ty(&ty) else {
             self.push_unsupported_type(expr.span, &ty);
             return None;
+        };
+        let op = match op {
+            HirBinaryOp::Add => MirBinaryOp::Add,
+            HirBinaryOp::Sub => MirBinaryOp::Sub,
+            HirBinaryOp::Mul => MirBinaryOp::Mul,
+            HirBinaryOp::Div => MirBinaryOp::Div { signed: ty.signed },
+            _ => {
+                self.push_unsupported_expr(expr.span, "binary operator");
+                return None;
+            }
         };
         let dst = ctx.lowered.push_local(None, MirTy::Int(ty), expr.span);
         ctx.block.stmts.push(MirStmt::Assign {

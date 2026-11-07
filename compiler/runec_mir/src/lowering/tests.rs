@@ -121,6 +121,37 @@ fn lowers_integer_subtraction_to_binary_rvalue() {
 }
 
 #[test]
+fn lowers_integer_multiplication_and_division_to_binary_rvalues() {
+    for (hir_op, expected) in [
+        (HirBinaryOp::Mul, MirBinaryOp::Mul),
+        (HirBinaryOp::Div, MirBinaryOp::Div { signed: true }),
+    ] {
+        let expression = s(HirExpr::Binary {
+            lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 21, suffix: None }))),
+            rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 3, suffix: None }))),
+            op: hir_op,
+        });
+        let mut hir = HirMap::new();
+        hir.push(function_with_ret_ty(
+            HirId::from_usize(0),
+            "main",
+            s(HirType::Primitive(HirPrimitiveTy::I32)),
+            HirBlock { stmts: Box::new([]), tail: Some(Box::new(expression)), span: dummy() },
+        ));
+
+        let typeck = TypeChecker::new().check(&hir);
+        let result = MirLowerer::new(&typeck.info).lower(&hir);
+
+        assert!(result.diags.is_empty());
+        let MirStmt::Assign { rhs, .. } = &result.module.functions[0].blocks[0].stmts[0];
+        let MirRvalue::Binary { op, .. } = rhs else {
+            panic!("expected binary rvalue");
+        };
+        assert_eq!(*op, expected);
+    }
+}
+
+#[test]
 fn unsupported_return_type_error_preserves_span() {
     let return_span = sp(10, 15);
     let mut hir = HirMap::new();
