@@ -167,6 +167,13 @@ fn compile_function<M: Module>(
                 match op {
                     MirBinaryOp::Add => vec![builder.ins().iadd(lhs[0], rhs[0])],
                     MirBinaryOp::Sub => vec![builder.ins().isub(lhs[0], rhs[0])],
+                    MirBinaryOp::Mul => vec![builder.ins().imul(lhs[0], rhs[0])],
+                    MirBinaryOp::Div { signed: true } => {
+                        vec![builder.ins().sdiv(lhs[0], rhs[0])]
+                    }
+                    MirBinaryOp::Div { signed: false } => {
+                        vec![builder.ins().udiv(lhs[0], rhs[0])]
+                    }
                 }
             }
         };
