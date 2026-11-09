@@ -314,7 +314,16 @@ impl<'src> TypeChecker<'src> {
         }
 
         let operator = binary_operator_name(op);
-        if matches!(op, HirBinaryOp::Add | HirBinaryOp::Sub | HirBinaryOp::Mul | HirBinaryOp::Div) {
+        if matches!(
+            op,
+            HirBinaryOp::Add
+                | HirBinaryOp::Sub
+                | HirBinaryOp::Mul
+                | HirBinaryOp::Div
+                | HirBinaryOp::BitOr
+                | HirBinaryOp::BitAnd
+                | HirBinaryOp::BitXor
+        ) {
             let lhs = format!("{lhs_ty:?}");
             let rhs = format!("{rhs_ty:?}");
             self.push_diag(
@@ -413,7 +422,13 @@ fn builtin_return_ty(ret: BuiltinReturn) -> Ty {
 fn binary_result_ty(op: HirBinaryOp, lhs: Ty, rhs: Ty) -> Ty {
     match (op, &lhs, &rhs) {
         (
-            HirBinaryOp::Add | HirBinaryOp::Sub | HirBinaryOp::Mul | HirBinaryOp::Div,
+            HirBinaryOp::Add
+            | HirBinaryOp::Sub
+            | HirBinaryOp::Mul
+            | HirBinaryOp::Div
+            | HirBinaryOp::BitOr
+            | HirBinaryOp::BitAnd
+            | HirBinaryOp::BitXor,
             Ty::Int { .. },
             Ty::Int { .. },
         ) if lhs == rhs => lhs,
@@ -653,6 +668,23 @@ mod tests {
             let expression = s(HirExpr::Binary {
                 lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 21, suffix: None }))),
                 rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 3, suffix: None }))),
+                op,
+            });
+            let mut hir = HirMap::new();
+            hir.push(function_with_tail(expression));
+
+            let result = TypeChecker::new().check(&hir);
+
+            assert!(result.diags.is_empty(), "{op:?}: {:?}", result.diags);
+        }
+    }
+
+    #[test]
+    fn accepts_matching_integer_bitwise_operations() {
+        for op in [HirBinaryOp::BitAnd, HirBinaryOp::BitOr, HirBinaryOp::BitXor] {
+            let expression = s(HirExpr::Binary {
+                lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 12, suffix: None }))),
+                rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 10, suffix: None }))),
                 op,
             });
             let mut hir = HirMap::new();
