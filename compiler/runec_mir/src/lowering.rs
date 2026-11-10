@@ -235,6 +235,9 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
             HirBinaryOp::Sub => MirBinaryOp::Sub,
             HirBinaryOp::Mul => MirBinaryOp::Mul,
             HirBinaryOp::Div => MirBinaryOp::Div { signed: ty.signed },
+            HirBinaryOp::BitOr => MirBinaryOp::BitOr,
+            HirBinaryOp::BitAnd => MirBinaryOp::BitAnd,
+            HirBinaryOp::BitXor => MirBinaryOp::BitXor,
             _ => {
                 self.push_unsupported_expr(expr.span, "binary operator");
                 return None;
