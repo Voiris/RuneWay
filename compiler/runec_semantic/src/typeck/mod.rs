@@ -323,6 +323,12 @@ impl<'src> TypeChecker<'src> {
                 | HirBinaryOp::BitOr
                 | HirBinaryOp::BitAnd
                 | HirBinaryOp::BitXor
+                | HirBinaryOp::Eq
+                | HirBinaryOp::Ne
+                | HirBinaryOp::Lt
+                | HirBinaryOp::Le
+                | HirBinaryOp::Gt
+                | HirBinaryOp::Ge
         ) {
             let lhs = format!("{lhs_ty:?}");
             let rhs = format!("{rhs_ty:?}");
@@ -432,6 +438,16 @@ fn binary_result_ty(op: HirBinaryOp, lhs: Ty, rhs: Ty) -> Ty {
             Ty::Int { .. },
             Ty::Int { .. },
         ) if lhs == rhs => lhs,
+        (
+            HirBinaryOp::Eq
+            | HirBinaryOp::Ne
+            | HirBinaryOp::Lt
+            | HirBinaryOp::Le
+            | HirBinaryOp::Gt
+            | HirBinaryOp::Ge,
+            Ty::Int { .. },
+            Ty::Int { .. },
+        ) if lhs == rhs => Ty::Bool,
         _ => Ty::Unknown,
     }
 }
@@ -693,6 +709,49 @@ mod tests {
             let result = TypeChecker::new().check(&hir);
 
             assert!(result.diags.is_empty(), "{op:?}: {:?}", result.diags);
+        }
+    }
+
+    #[test]
+    fn types_matching_integer_comparisons_as_bool() {
+        let function_id = HirId::from_usize(0);
+        for op in [
+            HirBinaryOp::Eq,
+            HirBinaryOp::Ne,
+            HirBinaryOp::Lt,
+            HirBinaryOp::Le,
+            HirBinaryOp::Gt,
+            HirBinaryOp::Ge,
+        ] {
+            let expression = s(HirExpr::Binary {
+                lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 12, suffix: None }))),
+                rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 10, suffix: None }))),
+                op,
+            });
+            let mut hir = HirMap::new();
+            hir.push(HirItem::Function(HirFunction {
+                id: function_id,
+                name: SpannedStr::new("main", sp(0, 0)),
+                params: Box::new([]),
+                ret_ty: s(HirType::Primitive(HirPrimitiveTy::Bool)),
+                body: HirBlock {
+                    stmts: Box::new([]),
+                    tail: Some(Box::new(expression)),
+                    span: sp(0, 0),
+                },
+                span: sp(0, 0),
+            }));
+
+            let result = TypeChecker::new().check(&hir);
+
+            assert!(result.diags.is_empty(), "{op:?}: {:?}", result.diags);
+            let HirItem::Function(function) = hir.get(function_id) else {
+                panic!("expected function");
+            };
+            assert_eq!(
+                result.info.ty_of_expr(function_id, function.body.tail.as_ref().unwrap()),
+                Ty::Bool
+            );
         }
     }
 
