@@ -1,4 +1,11 @@
 act main() {
     let sum: int = 20 + 22;
     let difference: int = 22 - 20;
+    let product: int = 6 * 7;
+    let quotient: int = 84 / 2;
+    let masked: int = 12 & 10;
+    let combined: int = 12 | 3;
+    let toggled: int = 12 ^ 10;
+    let equal: bool = product == quotient;
+    let ordered: bool = difference < sum;
 }

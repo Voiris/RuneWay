@@ -36,6 +36,12 @@ pub enum MirBinaryOp {
     BitOr,
     BitAnd,
     BitXor,
+    Eq,
+    Ne,
+    Lt { signed: bool },
+    Le { signed: bool },
+    Gt { signed: bool },
+    Ge { signed: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]

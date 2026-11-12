@@ -184,6 +184,43 @@ fn lowers_integer_bitwise_operations_to_binary_rvalues() {
 }
 
 #[test]
+fn lowers_integer_comparisons_to_bool_binary_rvalues() {
+    for (hir_op, expected) in [
+        (HirBinaryOp::Eq, MirBinaryOp::Eq),
+        (HirBinaryOp::Ne, MirBinaryOp::Ne),
+        (HirBinaryOp::Lt, MirBinaryOp::Lt { signed: true }),
+        (HirBinaryOp::Le, MirBinaryOp::Le { signed: true }),
+        (HirBinaryOp::Gt, MirBinaryOp::Gt { signed: true }),
+        (HirBinaryOp::Ge, MirBinaryOp::Ge { signed: true }),
+    ] {
+        let expression = s(HirExpr::Binary {
+            lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 12, suffix: None }))),
+            rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 10, suffix: None }))),
+            op: hir_op,
+        });
+        let mut hir = HirMap::new();
+        hir.push(function_with_ret_ty(
+            HirId::from_usize(0),
+            "main",
+            s(HirType::Primitive(HirPrimitiveTy::Bool)),
+            HirBlock { stmts: Box::new([]), tail: Some(Box::new(expression)), span: dummy() },
+        ));
+
+        let typeck = TypeChecker::new().check(&hir);
+        let result = MirLowerer::new(&typeck.info).lower(&hir);
+
+        assert!(result.diags.is_empty());
+        let function = &result.module.functions[0];
+        let MirStmt::Assign { dst, rhs, .. } = &function.blocks[0].stmts[0];
+        assert_eq!(function.locals[dst.local.to_usize()].ty, MirTy::Bool);
+        let MirRvalue::Binary { op, .. } = rhs else {
+            panic!("expected binary rvalue");
+        };
+        assert_eq!(*op, expected);
+    }
+}
+
+#[test]
 fn unsupported_return_type_error_preserves_span() {
     let return_span = sp(10, 15);
     let mut hir = HirMap::new();

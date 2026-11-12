@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Signature, UserFuncName, Value, types};
+use cranelift_codegen::ir::{
+    AbiParam, InstBuilder, Signature, UserFuncName, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use runec_abi::{RuntimeFunctionDecl, RuntimeFunctionId, runtime_function};
@@ -177,6 +179,40 @@ fn compile_function<M: Module>(
                     MirBinaryOp::BitOr => vec![builder.ins().bor(lhs[0], rhs[0])],
                     MirBinaryOp::BitAnd => vec![builder.ins().band(lhs[0], rhs[0])],
                     MirBinaryOp::BitXor => vec![builder.ins().bxor(lhs[0], rhs[0])],
+                    MirBinaryOp::Eq => {
+                        vec![builder.ins().icmp(IntCC::Equal, lhs[0], rhs[0])]
+                    }
+                    MirBinaryOp::Ne => {
+                        vec![builder.ins().icmp(IntCC::NotEqual, lhs[0], rhs[0])]
+                    }
+                    MirBinaryOp::Lt { signed } => vec![builder.ins().icmp(
+                        if *signed { IntCC::SignedLessThan } else { IntCC::UnsignedLessThan },
+                        lhs[0],
+                        rhs[0],
+                    )],
+                    MirBinaryOp::Le { signed } => vec![builder.ins().icmp(
+                        if *signed {
+                            IntCC::SignedLessThanOrEqual
+                        } else {
+                            IntCC::UnsignedLessThanOrEqual
+                        },
+                        lhs[0],
+                        rhs[0],
+                    )],
+                    MirBinaryOp::Gt { signed } => vec![builder.ins().icmp(
+                        if *signed { IntCC::SignedGreaterThan } else { IntCC::UnsignedGreaterThan },
+                        lhs[0],
+                        rhs[0],
+                    )],
+                    MirBinaryOp::Ge { signed } => vec![builder.ins().icmp(
+                        if *signed {
+                            IntCC::SignedGreaterThanOrEqual
+                        } else {
+                            IntCC::UnsignedGreaterThanOrEqual
+                        },
+                        lhs[0],
+                        rhs[0],
+                    )],
                 }
             }
         };

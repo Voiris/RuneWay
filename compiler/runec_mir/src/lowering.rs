@@ -223,27 +223,41 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
         op: HirBinaryOp,
         ctx: &mut FunctionLowerCtx<'src, '_>,
     ) -> Option<MirOperand> {
+        let lhs_ty = self.type_info.ty_of_expr(ctx.function, lhs);
+        let signed = match &lhs_ty {
+            Ty::Int { signed, .. } => *signed,
+            _ => {
+                self.push_unsupported_type(lhs.span, &lhs_ty);
+                return None;
+            }
+        };
         let lhs = self.lower_expr(lhs, ctx)?;
         let rhs = self.lower_expr(rhs, ctx)?;
-        let ty = self.type_info.ty_of_expr(ctx.function, expr);
-        let Some(MirTy::Int(ty)) = lower_ty(&ty) else {
-            self.push_unsupported_type(expr.span, &ty);
+        let result_ty = self.type_info.ty_of_expr(ctx.function, expr);
+        let Some(result_ty) = lower_ty(&result_ty) else {
+            self.push_unsupported_type(expr.span, &result_ty);
             return None;
         };
         let op = match op {
             HirBinaryOp::Add => MirBinaryOp::Add,
             HirBinaryOp::Sub => MirBinaryOp::Sub,
             HirBinaryOp::Mul => MirBinaryOp::Mul,
-            HirBinaryOp::Div => MirBinaryOp::Div { signed: ty.signed },
+            HirBinaryOp::Div => MirBinaryOp::Div { signed },
             HirBinaryOp::BitOr => MirBinaryOp::BitOr,
             HirBinaryOp::BitAnd => MirBinaryOp::BitAnd,
             HirBinaryOp::BitXor => MirBinaryOp::BitXor,
+            HirBinaryOp::Eq => MirBinaryOp::Eq,
+            HirBinaryOp::Ne => MirBinaryOp::Ne,
+            HirBinaryOp::Lt => MirBinaryOp::Lt { signed },
+            HirBinaryOp::Le => MirBinaryOp::Le { signed },
+            HirBinaryOp::Gt => MirBinaryOp::Gt { signed },
+            HirBinaryOp::Ge => MirBinaryOp::Ge { signed },
             _ => {
                 self.push_unsupported_expr(expr.span, "binary operator");
                 return None;
             }
         };
-        let dst = ctx.lowered.push_local(None, MirTy::Int(ty), expr.span);
+        let dst = ctx.lowered.push_local(None, result_ty, expr.span);
         ctx.block.stmts.push(MirStmt::Assign {
             dst: MirPlace::new(dst),
             rhs: MirRvalue::Binary { op, lhs, rhs },
