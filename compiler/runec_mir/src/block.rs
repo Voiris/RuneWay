@@ -36,6 +36,8 @@ pub enum MirBinaryOp {
     BitOr,
     BitAnd,
     BitXor,
+    Shl,
+    Shr { signed: bool },
     Eq,
     Ne,
     Lt { signed: bool },

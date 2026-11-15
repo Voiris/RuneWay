@@ -184,6 +184,37 @@ fn lowers_integer_bitwise_operations_to_binary_rvalues() {
 }
 
 #[test]
+fn lowers_integer_shift_operations_to_binary_rvalues() {
+    for (hir_op, expected) in [
+        (HirBinaryOp::Shl, MirBinaryOp::Shl),
+        (HirBinaryOp::Shr, MirBinaryOp::Shr { signed: true }),
+    ] {
+        let expression = s(HirExpr::Binary {
+            lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 16, suffix: None }))),
+            rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 2, suffix: None }))),
+            op: hir_op,
+        });
+        let mut hir = HirMap::new();
+        hir.push(function_with_ret_ty(
+            HirId::from_usize(0),
+            "main",
+            s(HirType::Primitive(HirPrimitiveTy::I32)),
+            HirBlock { stmts: Box::new([]), tail: Some(Box::new(expression)), span: dummy() },
+        ));
+
+        let typeck = TypeChecker::new().check(&hir);
+        let result = MirLowerer::new(&typeck.info).lower(&hir);
+
+        assert!(result.diags.is_empty());
+        let MirStmt::Assign { rhs, .. } = &result.module.functions[0].blocks[0].stmts[0];
+        let MirRvalue::Binary { op, .. } = rhs else {
+            panic!("expected binary rvalue");
+        };
+        assert_eq!(*op, expected);
+    }
+}
+
+#[test]
 fn lowers_integer_comparisons_to_bool_binary_rvalues() {
     for (hir_op, expected) in [
         (HirBinaryOp::Eq, MirBinaryOp::Eq),
