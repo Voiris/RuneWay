@@ -179,6 +179,13 @@ fn compile_function<M: Module>(
                     MirBinaryOp::BitOr => vec![builder.ins().bor(lhs[0], rhs[0])],
                     MirBinaryOp::BitAnd => vec![builder.ins().band(lhs[0], rhs[0])],
                     MirBinaryOp::BitXor => vec![builder.ins().bxor(lhs[0], rhs[0])],
+                    MirBinaryOp::Shl => vec![builder.ins().ishl(lhs[0], rhs[0])],
+                    MirBinaryOp::Shr { signed: true } => {
+                        vec![builder.ins().sshr(lhs[0], rhs[0])]
+                    }
+                    MirBinaryOp::Shr { signed: false } => {
+                        vec![builder.ins().ushr(lhs[0], rhs[0])]
+                    }
                     MirBinaryOp::Eq => {
                         vec![builder.ins().icmp(IntCC::Equal, lhs[0], rhs[0])]
                     }
