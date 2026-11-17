@@ -790,6 +790,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                 | Token::Minus
                 | Token::Star
                 | Token::Slash
+                | Token::Percent
                 | Token::Shl
                 | Token::Shr
                 | Token::EqEq
@@ -808,6 +809,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                         Token::Minus => BinaryOp::Sub,
                         Token::Star => BinaryOp::Mul,
                         Token::Slash => BinaryOp::Div,
+                        Token::Percent => BinaryOp::Rem,
                         Token::Shl => BinaryOp::Shl,
                         Token::Shr => BinaryOp::Shr,
                         Token::EqEq => BinaryOp::Eq,

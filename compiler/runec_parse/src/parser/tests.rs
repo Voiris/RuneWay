@@ -264,6 +264,29 @@ fn expr_parsing_test() {
 }
 
 #[test]
+fn parses_remainder_with_multiplicative_precedence() {
+    let (source_map, source_id) = generate_source("1 + 17 % 5 * 2");
+    let tokens = lex_source(&source_map, source_id);
+    let result = Parser::new(tokens, source_id, &source_map).parse_full();
+
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
+    let Stmt::TailExpr(expression) = &result.stmts[0].node else {
+        panic!("expected tail expression");
+    };
+    let Expr::Binary { lhs, rhs, op: BinaryOp::Add } = &expression.node else {
+        panic!("expected addition at the root");
+    };
+    assert!(matches!(lhs.node, Expr::Primitive(PrimitiveValue::Int { value: 1, .. })));
+    let Expr::Binary { lhs, rhs: product_rhs, op: BinaryOp::Mul } = &rhs.node else {
+        panic!("expected multiplication on the right");
+    };
+    let Expr::Binary { op: BinaryOp::Rem, .. } = &lhs.node else {
+        panic!("expected remainder before multiplication");
+    };
+    assert!(matches!(product_rhs.node, Expr::Primitive(PrimitiveValue::Int { value: 2, .. })));
+}
+
+#[test]
 fn stmt_block_expr_test() {
     let (source_map, source_id) = generate_source("{ a; b; c; d }");
     let tokens = lex_source(&source_map, source_id);

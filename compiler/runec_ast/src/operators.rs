@@ -5,6 +5,7 @@ pub enum BinaryOp {
     Sub,
     Mul,
     Div,
+    Rem,
 
     // Logical
     Or,

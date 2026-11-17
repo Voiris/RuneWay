@@ -462,6 +462,7 @@ fn binary_operator_name(op: HirBinaryOp) -> &'static str {
         HirBinaryOp::Sub => "-",
         HirBinaryOp::Mul => "*",
         HirBinaryOp::Div => "/",
+        HirBinaryOp::Rem => "%",
         HirBinaryOp::Or => "||",
         HirBinaryOp::And => "&&",
         HirBinaryOp::Eq => "==",

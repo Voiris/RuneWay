@@ -40,6 +40,7 @@ pub enum HirBinaryOp {
     Sub,
     Mul,
     Div,
+    Rem,
     Or,
     And,
     Eq,

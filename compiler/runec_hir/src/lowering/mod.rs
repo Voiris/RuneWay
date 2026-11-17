@@ -183,6 +183,7 @@ impl<'src, 'diag> HirLowerer<'src, 'diag> {
             BinaryOp::Sub => HirBinaryOp::Sub,
             BinaryOp::Mul => HirBinaryOp::Mul,
             BinaryOp::Div => HirBinaryOp::Div,
+            BinaryOp::Rem => HirBinaryOp::Rem,
             BinaryOp::Or => HirBinaryOp::Or,
             BinaryOp::And => HirBinaryOp::And,
             BinaryOp::Eq => HirBinaryOp::Eq,
