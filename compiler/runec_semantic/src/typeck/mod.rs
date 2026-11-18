@@ -320,6 +320,7 @@ impl<'src> TypeChecker<'src> {
                 | HirBinaryOp::Sub
                 | HirBinaryOp::Mul
                 | HirBinaryOp::Div
+                | HirBinaryOp::Rem
                 | HirBinaryOp::BitOr
                 | HirBinaryOp::BitAnd
                 | HirBinaryOp::BitXor
@@ -434,6 +435,7 @@ fn binary_result_ty(op: HirBinaryOp, lhs: Ty, rhs: Ty) -> Ty {
             | HirBinaryOp::Sub
             | HirBinaryOp::Mul
             | HirBinaryOp::Div
+            | HirBinaryOp::Rem
             | HirBinaryOp::BitOr
             | HirBinaryOp::BitAnd
             | HirBinaryOp::BitXor
@@ -684,8 +686,8 @@ mod tests {
     }
 
     #[test]
-    fn accepts_matching_integer_multiplication_and_division() {
-        for op in [HirBinaryOp::Mul, HirBinaryOp::Div] {
+    fn accepts_matching_integer_multiplicative_operations() {
+        for op in [HirBinaryOp::Mul, HirBinaryOp::Div, HirBinaryOp::Rem] {
             let expression = s(HirExpr::Binary {
                 lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 21, suffix: None }))),
                 rhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 3, suffix: None }))),
