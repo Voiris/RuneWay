@@ -121,10 +121,11 @@ fn lowers_integer_subtraction_to_binary_rvalue() {
 }
 
 #[test]
-fn lowers_integer_multiplication_and_division_to_binary_rvalues() {
+fn lowers_integer_multiplicative_operations_to_binary_rvalues() {
     for (hir_op, expected) in [
         (HirBinaryOp::Mul, MirBinaryOp::Mul),
         (HirBinaryOp::Div, MirBinaryOp::Div { signed: true }),
+        (HirBinaryOp::Rem, MirBinaryOp::Rem { signed: true }),
     ] {
         let expression = s(HirExpr::Binary {
             lhs: Box::new(s(HirExpr::Literal(HirLiteral::Int { value: 21, suffix: None }))),

@@ -243,6 +243,7 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
             HirBinaryOp::Sub => MirBinaryOp::Sub,
             HirBinaryOp::Mul => MirBinaryOp::Mul,
             HirBinaryOp::Div => MirBinaryOp::Div { signed },
+            HirBinaryOp::Rem => MirBinaryOp::Rem { signed },
             HirBinaryOp::BitOr => MirBinaryOp::BitOr,
             HirBinaryOp::BitAnd => MirBinaryOp::BitAnd,
             HirBinaryOp::BitXor => MirBinaryOp::BitXor,
