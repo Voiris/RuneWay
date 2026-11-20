@@ -176,6 +176,12 @@ fn compile_function<M: Module>(
                     MirBinaryOp::Div { signed: false } => {
                         vec![builder.ins().udiv(lhs[0], rhs[0])]
                     }
+                    MirBinaryOp::Rem { signed: true } => {
+                        vec![builder.ins().srem(lhs[0], rhs[0])]
+                    }
+                    MirBinaryOp::Rem { signed: false } => {
+                        vec![builder.ins().urem(lhs[0], rhs[0])]
+                    }
                     MirBinaryOp::BitOr => vec![builder.ins().bor(lhs[0], rhs[0])],
                     MirBinaryOp::BitAnd => vec![builder.ins().band(lhs[0], rhs[0])],
                     MirBinaryOp::BitXor => vec![builder.ins().bxor(lhs[0], rhs[0])],

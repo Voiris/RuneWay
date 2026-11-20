@@ -15,8 +15,8 @@
 - [x] Primitive literals (`int`, `float`, `bool`, `char`, `string`)
 - [x] Static type annotations in functions (`act f(x: int) -> int`)
 - [x] Tuple and array type annotations
-- [x] Integer arithmetic (`+`, `-`, `*`, `/`)
-- [x] Integer bitwise operations (`&`, `|`, `^`)
+- [x] Integer arithmetic (`+`, `-`, `*`, `/`, `%`)
+- [x] Integer bitwise operations (`&`, `|`, `^`, `<<`, `>>`)
 - [x] Integer comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`)
 - [ ] Remaining binary and unary operations
 - [ ] String Interpolation (`f"..."`, `r"..."`, `fr"..."`)
