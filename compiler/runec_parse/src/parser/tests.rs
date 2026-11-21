@@ -10,7 +10,7 @@ use runec_source::span::Span;
 use super::parser_struct::Parser;
 use crate::generate_source;
 use crate::lexer::lexer_struct::Lexer;
-use crate::lexer::token::SpannedToken;
+use crate::lexer::token::{SpannedToken, Token};
 
 fn lex_source(source_map: &SourceMap, source_id: SourceId) -> Vec<SpannedToken<'_>> {
     let lexer = Lexer::new(source_id, source_map);
@@ -54,6 +54,24 @@ fn unfinished_syntax_reports_diagnostics() {
         assert!(!result.diags.is_empty(), "expected a diagnostic for `{source}`");
         assert!(result.diags[0].message.message.contains("not supported yet"));
     }
+}
+
+#[test]
+fn expression_terminator_stops_before_a_block() {
+    let (source_map, source_id) = generate_source("!ready || left <= right {}");
+    let tokens = lex_source(&source_map, source_id);
+    let mut parser = Parser::new(tokens, source_id, &source_map);
+
+    let expr = parser.parse_expr_until(0, Some(&Token::OpenBrace)).unwrap();
+    assert_eq!(expr.span.range(), 0..23);
+    assert!(matches!(expr.node, Expr::Binary { op: BinaryOp::Or, .. }));
+
+    let result = parser.parse_full();
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
+    assert!(matches!(
+        &result.stmts[0].node,
+        Stmt::TailExpr(expr) if matches!(&expr.node, Expr::Block(_))
+    ));
 }
 
 #[test]

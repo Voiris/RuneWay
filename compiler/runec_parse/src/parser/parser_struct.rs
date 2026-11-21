@@ -496,9 +496,11 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                     Ok(GenericArgument::Unresolved(SpannedStr::new(name, token.span)))
                 } else {
                     let lhs = SpannedExpr::new(Expr::Ident(name), token.span);
-                    Ok(GenericArgument::Expr(
-                        self.parse_expr_from_lhs(lhs, pratt::lbp(&Token::Gt) + 1)?,
-                    ))
+                    Ok(GenericArgument::Expr(self.parse_expr_from_lhs(
+                        lhs,
+                        pratt::lbp(&Token::Gt) + 1,
+                        None,
+                    )?))
                 }
             }
             Some(Token::OpenParen) => Ok(GenericArgument::Type(self.parse_type_annotation()?)),
@@ -636,6 +638,14 @@ impl<'src, 'diag> Parser<'src, 'diag> {
     }
 
     fn parse_expr(&mut self, min_bp: u8) -> InnerParserResult<'diag, SpannedExpr<'src>> {
+        self.parse_expr_until(min_bp, None)
+    }
+
+    pub(super) fn parse_expr_until(
+        &mut self,
+        min_bp: u8,
+        terminator: Option<&Token<'src>>,
+    ) -> InnerParserResult<'diag, SpannedExpr<'src>> {
         let lhs = {
             let token = self.peek()?;
             match token.node {
@@ -673,7 +683,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                         Token::MinusMinus => UnaryOp::PrefDec,
                         _ => unreachable!(),
                     };
-                    let operand = self.parse_expr(pratt::rbp(&token.node))?;
+                    let operand = self.parse_expr_until(pratt::rbp(&token.node), terminator)?;
                     let hi = operand.span.hi;
 
                     SpannedExpr::new(
@@ -771,15 +781,20 @@ impl<'src, 'diag> Parser<'src, 'diag> {
             }
         };
 
-        self.parse_expr_from_lhs(lhs, min_bp)
+        self.parse_expr_from_lhs(lhs, min_bp, terminator)
     }
 
     fn parse_expr_from_lhs(
         &mut self,
         mut lhs: SpannedExpr<'src>,
         min_bp: u8,
+        terminator: Option<&Token<'src>>,
     ) -> InnerParserResult<'diag, SpannedExpr<'src>> {
         while let Some(op_token) = self.tokens.peek() {
+            if terminator.is_some_and(|terminator| terminator == &op_token.node) {
+                break;
+            }
+
             let op_lbp = pratt::lbp(&op_token.node);
             if op_lbp < min_bp {
                 break;
@@ -826,7 +841,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                         _ => unreachable!(),
                     };
                     self.tokens.next();
-                    let rhs = self.parse_expr(op_lbp + 1)?;
+                    let rhs = self.parse_expr_until(op_lbp + 1, terminator)?;
                     let lo = lhs.span.lo;
                     let hi = rhs.span.hi;
                     lhs = SpannedExpr::new(
