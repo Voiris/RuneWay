@@ -75,6 +75,62 @@ fn expression_terminator_stops_before_a_block() {
 }
 
 #[test]
+fn parses_if_block_actions_and_tail_variable() {
+    let source = "if condition { do_something(); ret }";
+    let (source_map, source_id) = generate_source(source);
+    let tokens = lex_source(&source_map, source_id);
+    let result = Parser::new(tokens, source_id, &source_map).parse_full();
+
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
+    let Stmt::TailExpr(expr) = &result.stmts[0].node else {
+        panic!("expected tail expression");
+    };
+    let Expr::If(if_expr) = &expr.node else { panic!("expected if expression") };
+
+    assert_eq!(expr.span.range(), 0..source.len());
+    assert_eq!(if_expr.cond.span.range(), 3..12);
+    assert!(matches!(&if_expr.cond.node, Expr::Ident("condition")));
+    assert_eq!(if_expr.then.len(), 2);
+    assert!(matches!(
+        &if_expr.then[0].node,
+        Stmt::SemiExpr(expr) if matches!(&expr.node, Expr::Call { .. })
+    ));
+    assert!(matches!(
+        &if_expr.then[1].node,
+        Stmt::TailExpr(expr) if matches!(&expr.node, Expr::Ident("ret"))
+    ));
+    assert!(if_expr.else_.is_none());
+}
+
+#[test]
+fn parses_else_if_chain_and_else_block() {
+    let source = "if first { a } else if second { b } else { c }";
+    let (source_map, source_id) = generate_source(source);
+    let tokens = lex_source(&source_map, source_id);
+    let result = Parser::new(tokens, source_id, &source_map).parse_full();
+
+    assert!(result.diags.is_empty(), "unexpected diagnostics: {:?}", result.diags);
+    let Stmt::TailExpr(expr) = &result.stmts[0].node else {
+        panic!("expected tail expression");
+    };
+    let Expr::If(if_expr) = &expr.node else { panic!("expected if expression") };
+    let Some(ElseBranch::If(nested)) = &if_expr.else_ else {
+        panic!("expected else-if branch");
+    };
+    let Some(ElseBranch::Block(final_else)) = &nested.else_ else {
+        panic!("expected final else block");
+    };
+
+    assert_eq!(expr.span.range(), 0..source.len());
+    assert!(matches!(&if_expr.cond.node, Expr::Ident("first")));
+    assert!(matches!(&nested.cond.node, Expr::Ident("second")));
+    assert!(matches!(
+        &final_else[0].node,
+        Stmt::TailExpr(expr) if matches!(&expr.node, Expr::Ident("c"))
+    ));
+}
+
+#[test]
 fn parses_path_expression_and_call() {
     let (source_map, source_id) = generate_source("module::nested::function()");
     let tokens = lex_source(&source_map, source_id);

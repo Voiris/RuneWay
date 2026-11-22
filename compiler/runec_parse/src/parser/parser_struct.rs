@@ -5,7 +5,9 @@ use std::vec::IntoIter;
 
 use runec_ast::SpannedStr;
 use runec_ast::ast_type::{GenericArgument, SpannedTypeAnnotation, TypeAnnotation};
-use runec_ast::expression::{Expr, FloatSuffix, IntSuffix, PrimitiveValue, SpannedExpr};
+use runec_ast::expression::{
+    ElseBranch, Expr, FloatSuffix, IfExpr, IntSuffix, PrimitiveValue, SpannedExpr,
+};
 use runec_ast::operators::{BinaryOp, UnaryOp};
 use runec_ast::statement::{
     DestructPattern, FunctionArg, SpannedDestructPattern, SpannedStmt, SpannedStmtBlock, Stmt,
@@ -155,7 +157,8 @@ impl<'src, 'diag> Parser<'src, 'diag> {
         match token.node {
             Token::Act => self.parse_act(),
             Token::Let => self.parse_let(),
-            Token::Ident(..)
+            Token::If
+            | Token::Ident(..)
             | Token::IntLiteral { .. }
             | Token::FloatLiteral { .. }
             | Token::RawStringLiteral(..)
@@ -637,6 +640,45 @@ impl<'src, 'diag> Parser<'src, 'diag> {
         ))
     }
 
+    fn parse_if_expr(&mut self) -> InnerParserResult<'diag, SpannedExpr<'src>> {
+        let lo = expect_token!(self, Token::If, Token::If.display())?.span.lo;
+        let cond = self.parse_expr_until(0, Some(&Token::OpenBrace))?;
+        let then = self.parse_stmt_block()?;
+        let mut hi = then.span.hi;
+
+        let else_ = if self.tokens.peek().is_some_and(|token| token.node == Token::Else) {
+            self.tokens.next();
+            match self.tokens.peek().map(|token| &token.node) {
+                Some(Token::OpenBrace) => {
+                    let block = self.parse_stmt_block()?;
+                    hi = block.span.hi;
+                    Some(ElseBranch::Block(block.node))
+                }
+                Some(Token::If) => {
+                    let nested = self.parse_if_expr()?;
+                    hi = nested.span.hi;
+                    let Expr::If(nested) = nested.node else { unreachable!() };
+                    Some(ElseBranch::If(Box::new(nested)))
+                }
+                Some(token) => {
+                    return Err(unexpected_token!(
+                        token,
+                        [Token::If.display(), Token::OpenBrace.display()],
+                        *
+                    ));
+                }
+                None => return Err(self.unexpected_eof()),
+            }
+        } else {
+            None
+        };
+
+        Ok(SpannedExpr::new(
+            Expr::If(IfExpr { cond: Box::new(cond), then: then.node, else_ }),
+            Span::new(lo, hi, self.source_id),
+        ))
+    }
+
     fn parse_expr(&mut self, min_bp: u8) -> InnerParserResult<'diag, SpannedExpr<'src>> {
         self.parse_expr_until(min_bp, None)
     }
@@ -649,6 +691,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
         let lhs = {
             let token = self.peek()?;
             match token.node {
+                Token::If => self.parse_if_expr()?,
                 Token::Ident(ident) => {
                     let token = self.bump()?;
                     SpannedExpr::new(Expr::Ident(ident), token.span)
