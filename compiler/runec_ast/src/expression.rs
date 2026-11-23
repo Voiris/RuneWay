@@ -5,7 +5,7 @@ use runec_source::span::Spanned;
 use crate::SpannedStr;
 use crate::ast_type::SpannedTypeAnnotation;
 use crate::operators::{BinaryOp, UnaryOp};
-use crate::statement::{SpannedStmtBlock, StmtBlock};
+use crate::statement::SpannedStmtBlock;
 
 #[derive(Debug, PartialEq)]
 pub enum Expr<'src> {
@@ -30,13 +30,13 @@ pub type SpannedExpr<'src> = Spanned<Expr<'src>>;
 #[derive(Debug, PartialEq)]
 pub struct IfExpr<'src> {
     pub cond: Box<SpannedExpr<'src>>,
-    pub then: StmtBlock<'src>,
+    pub then: SpannedStmtBlock<'src>,
     pub else_: Option<ElseBranch<'src>>,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum ElseBranch<'src> {
-    Block(StmtBlock<'src>),
+    Block(SpannedStmtBlock<'src>),
     If(Box<IfExpr<'src>>),
 }
 

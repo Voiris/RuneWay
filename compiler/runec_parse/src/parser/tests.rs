@@ -90,13 +90,14 @@ fn parses_if_block_actions_and_tail_variable() {
     assert_eq!(expr.span.range(), 0..source.len());
     assert_eq!(if_expr.cond.span.range(), 3..12);
     assert!(matches!(&if_expr.cond.node, Expr::Ident("condition")));
-    assert_eq!(if_expr.then.len(), 2);
+    assert_eq!(if_expr.then.span.range(), 13..source.len());
+    assert_eq!(if_expr.then.node.len(), 2);
     assert!(matches!(
-        &if_expr.then[0].node,
+        &if_expr.then.node[0].node,
         Stmt::SemiExpr(expr) if matches!(&expr.node, Expr::Call { .. })
     ));
     assert!(matches!(
-        &if_expr.then[1].node,
+        &if_expr.then.node[1].node,
         Stmt::TailExpr(expr) if matches!(&expr.node, Expr::Ident("ret"))
     ));
     assert!(if_expr.else_.is_none());
@@ -124,8 +125,9 @@ fn parses_else_if_chain_and_else_block() {
     assert_eq!(expr.span.range(), 0..source.len());
     assert!(matches!(&if_expr.cond.node, Expr::Ident("first")));
     assert!(matches!(&nested.cond.node, Expr::Ident("second")));
+    assert_eq!(final_else.span.range(), 41..source.len());
     assert!(matches!(
-        &final_else[0].node,
+        &final_else.node[0].node,
         Stmt::TailExpr(expr) if matches!(&expr.node, Expr::Ident("c"))
     ));
 }

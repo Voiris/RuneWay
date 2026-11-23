@@ -652,7 +652,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
                 Some(Token::OpenBrace) => {
                     let block = self.parse_stmt_block()?;
                     hi = block.span.hi;
-                    Some(ElseBranch::Block(block.node))
+                    Some(ElseBranch::Block(block))
                 }
                 Some(Token::If) => {
                     let nested = self.parse_if_expr()?;
@@ -674,7 +674,7 @@ impl<'src, 'diag> Parser<'src, 'diag> {
         };
 
         Ok(SpannedExpr::new(
-            Expr::If(IfExpr { cond: Box::new(cond), then: then.node, else_ }),
+            Expr::If(IfExpr { cond: Box::new(cond), then, else_ }),
             Span::new(lo, hi, self.source_id),
         ))
     }
