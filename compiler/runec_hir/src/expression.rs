@@ -29,6 +29,8 @@ pub enum HirExpr<'src> {
         op: HirBinaryOp,
     },
 
+    If(HirIfExpr<'src>),
+
     Block(HirBlock<'src>),
 }
 

@@ -79,6 +79,7 @@ impl<'src> TypeInfo<'src> {
                 self.ty_of_expr(function, rhs),
             ),
             HirExpr::Block(block) => self.ty_of_block(function, block),
+            HirExpr::If(_) => Ty::Unknown,
             HirExpr::Path(_) => Ty::Unknown,
         }
     }
@@ -227,6 +228,7 @@ impl<'src> TypeChecker<'src> {
                 self.check_block(function, block);
                 self.info.ty_of_block(function, block)
             }
+            HirExpr::If(_) => Ty::Unknown,
             HirExpr::Binary { lhs, rhs, op } => {
                 self.check_binary(function, lhs, rhs, *op, expr.span)
             }

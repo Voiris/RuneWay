@@ -201,6 +201,10 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
                     .and_then(|tail| self.lower_expr(tail, ctx))
                     .or(Some(MirOperand::Immediate(MirImmediate::Unit)))
             }
+            HirExpr::If(_) => {
+                self.push_unsupported_expr(expr.span, "conditional expression");
+                None
+            }
             HirExpr::Path(_) => {
                 self.push_unsupported_expr(expr.span, "unresolved path");
                 None

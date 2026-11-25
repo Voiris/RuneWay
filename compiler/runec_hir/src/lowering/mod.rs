@@ -1,6 +1,6 @@
 use runec_ast::SpannedStr;
 use runec_ast::ast_type::{SpannedTypeAnnotation, TypeAnnotation};
-use runec_ast::expression::{Expr, PrimitiveValue, SpannedExpr};
+use runec_ast::expression::{ElseBranch, Expr, IfExpr, PrimitiveValue, SpannedExpr};
 use runec_ast::operators::BinaryOp;
 use runec_ast::statement::{DestructPattern, SpannedStmt, SpannedStmtBlock, Stmt};
 use runec_errors::diagnostics::Diagnostic;
@@ -8,7 +8,9 @@ use runec_errors::labels::DiagLabel;
 use runec_errors::message::DiagMessage;
 use runec_source::span::{Span, Spanned};
 
-use crate::expression::{HirBinaryOp, HirExpr, HirLiteral, SpannedHirExpr};
+use crate::expression::{
+    HirBinaryOp, HirElseBranch, HirExpr, HirIfExpr, HirLiteral, SpannedHirExpr,
+};
 use crate::item::{HirFunction, HirFunctionParam, HirItem};
 use crate::map::HirMap;
 use crate::path::{HirPath, HirPathSegment};
@@ -160,10 +162,11 @@ impl<'src, 'diag> HirLowerer<'src, 'diag> {
                 op: Self::lower_binary_op(op),
             },
 
+            Expr::If(if_expr) => HirExpr::If(self.lower_if_expr(if_expr)),
+
             Expr::Block(b) => HirExpr::Block(self.lower_block(b)),
 
-            Expr::If(_)
-            | Expr::TypeCast { .. }
+            Expr::TypeCast { .. }
             | Expr::Unary { .. }
             | Expr::Tuple(_)
             | Expr::FullyDefinedArray(_)
@@ -175,6 +178,19 @@ impl<'src, 'diag> HirLowerer<'src, 'diag> {
             }
         };
         Spanned::new(hir, expr.span)
+    }
+
+    fn lower_if_expr(&mut self, if_expr: &IfExpr<'src>) -> HirIfExpr<'src> {
+        let else_ = if_expr.else_.as_ref().map(|branch| match branch {
+            ElseBranch::Block(block) => HirElseBranch::Block(self.lower_block(block)),
+            ElseBranch::If(if_expr) => HirElseBranch::If(Box::new(self.lower_if_expr(if_expr))),
+        });
+
+        HirIfExpr {
+            cond: Box::new(self.lower_expr(&if_expr.cond)),
+            then: self.lower_block(&if_expr.then),
+            else_,
+        }
     }
 
     fn lower_binary_op(op: &BinaryOp) -> HirBinaryOp {

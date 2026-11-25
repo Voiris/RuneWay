@@ -175,6 +175,7 @@ impl<'src> Resolver<'src> {
                 self.resolve_expr(rhs, locals);
             }
             HirExpr::Block(block) => self.resolve_block(block, locals),
+            HirExpr::If(_) => {}
             HirExpr::Error | HirExpr::Literal(_) | HirExpr::Resolved(_) => {}
         }
     }

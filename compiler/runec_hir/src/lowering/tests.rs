@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use runec_ast::ast_type::{SpannedTypeAnnotation, TypeAnnotation};
-use runec_ast::expression::{Expr, PrimitiveValue, SpannedExpr};
+use runec_ast::expression::{ElseBranch, Expr, IfExpr, PrimitiveValue, SpannedExpr};
 use runec_ast::operators::BinaryOp;
 use runec_ast::statement::{DestructPattern, FunctionArg, SpannedStmt, SpannedStmtBlock, Stmt};
 use runec_source::byte_pos::BytePos;
@@ -9,7 +9,7 @@ use runec_source::source_map::SourceId;
 use runec_source::span::{Span, Spanned};
 
 use super::HirLowerer;
-use crate::expression::{HirBinaryOp, HirExpr, HirLiteral};
+use crate::expression::{HirBinaryOp, HirElseBranch, HirExpr, HirLiteral};
 use crate::ids::HirId;
 use crate::item::HirItem;
 use crate::statement::HirStmt;
@@ -394,4 +394,34 @@ fn lower_nested_block_expr() {
     let HirExpr::Block(ref inner_block) = tail.node else { panic!("expected nested Block") };
     let inner_tail = inner_block.tail.as_ref().expect("inner block should have tail");
     assert!(matches!(inner_tail.node, HirExpr::Literal(HirLiteral::Int { value: 99, .. })));
+}
+
+#[test]
+fn lowers_conditional_expression_branches() {
+    let then = Spanned::new(Box::new([s(Stmt::TailExpr(int_expr(1)))]) as Box<[_]>, sp(8, 13));
+    let else_block =
+        Spanned::new(Box::new([s(Stmt::TailExpr(int_expr(2)))]) as Box<[_]>, sp(19, 24));
+    let conditional = Spanned::new(
+        Expr::If(IfExpr {
+            cond: Box::new(Spanned::new(Expr::Primitive(PrimitiveValue::True), sp(3, 7))),
+            then,
+            else_: Some(ElseBranch::Block(else_block)),
+        }),
+        sp(0, 24),
+    );
+    let body = s(Box::new([s(Stmt::TailExpr(conditional))]) as Box<[_]>);
+    let result = HirLowerer::new().lower(&[fn_stmt("choose", Box::new([]), ident_ty("int"), body)]);
+
+    assert!(result.diags.is_empty());
+    let HirItem::Function(function) = result.map.get(HirId::from_usize(0)) else { panic!() };
+    let HirExpr::If(if_expr) = &function.body.tail.as_ref().unwrap().node else {
+        panic!("expected conditional expression");
+    };
+
+    assert_eq!(if_expr.cond.span, sp(3, 7));
+    assert_eq!(if_expr.then.span, sp(8, 13));
+    let Some(HirElseBranch::Block(else_block)) = &if_expr.else_ else {
+        panic!("expected else block");
+    };
+    assert_eq!(else_block.span, sp(19, 24));
 }
