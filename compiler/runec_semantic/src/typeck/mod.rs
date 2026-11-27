@@ -8,7 +8,9 @@ use runec_builtins::{
 use runec_errors::diagnostics::Diagnostic;
 use runec_errors::labels::DiagLabel;
 use runec_errors::message::DiagMessage;
-use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral, SpannedHirExpr};
+use runec_hir::expression::{
+    HirBinaryOp, HirElseBranch, HirExpr, HirIfExpr, HirLiteral, SpannedHirExpr,
+};
 use runec_hir::ids::{HirId, HirLocalId};
 use runec_hir::item::{HirFunction, HirItem};
 use runec_hir::map::HirMap;
@@ -79,7 +81,7 @@ impl<'src> TypeInfo<'src> {
                 self.ty_of_expr(function, rhs),
             ),
             HirExpr::Block(block) => self.ty_of_block(function, block),
-            HirExpr::If(_) => Ty::Unknown,
+            HirExpr::If(if_expr) => self.ty_of_if_expr(function, if_expr),
             HirExpr::Path(_) => Ty::Unknown,
         }
     }
@@ -108,6 +110,17 @@ impl<'src> TypeInfo<'src> {
 
     pub fn ty_of_block(&self, function: HirId, block: &HirBlock<'src>) -> Ty {
         block.tail.as_ref().map(|tail| self.ty_of_expr(function, tail)).unwrap_or(Ty::Unit)
+    }
+
+    fn ty_of_if_expr(&self, function: HirId, if_expr: &HirIfExpr<'src>) -> Ty {
+        let Some(else_) = &if_expr.else_ else { return Ty::Unit };
+        let then_ty = self.ty_of_block(function, &if_expr.then);
+        let else_ty = match else_ {
+            HirElseBranch::Block(block) => self.ty_of_block(function, block),
+            HirElseBranch::If(if_expr) => self.ty_of_if_expr(function, if_expr),
+        };
+
+        if then_ty == else_ty { then_ty } else { Ty::Unknown }
     }
 }
 
@@ -228,7 +241,7 @@ impl<'src> TypeChecker<'src> {
                 self.check_block(function, block);
                 self.info.ty_of_block(function, block)
             }
-            HirExpr::If(_) => Ty::Unknown,
+            HirExpr::If(if_expr) => self.check_if_expr(function, if_expr),
             HirExpr::Binary { lhs, rhs, op } => {
                 self.check_binary(function, lhs, rhs, *op, expr.span)
             }
@@ -250,6 +263,27 @@ impl<'src> TypeChecker<'src> {
             Res::Def(id) => Ty::Function(id),
             Res::Builtin(id) => Ty::Builtin(id),
         }
+    }
+
+    fn check_if_expr(&mut self, function: HirId, if_expr: &HirIfExpr<'src>) -> Ty {
+        let cond_ty = self.check_expr(function, &if_expr.cond);
+        self.expect_assignable(if_expr.cond.span, Ty::Bool, cond_ty);
+        self.check_block(function, &if_expr.then);
+
+        let Some(else_) = &if_expr.else_ else { return Ty::Unit };
+        let then_ty = self.info.ty_of_block(function, &if_expr.then);
+        let (else_ty, else_span) = match else_ {
+            HirElseBranch::Block(block) => {
+                self.check_block(function, block);
+                (self.info.ty_of_block(function, block), block.span)
+            }
+            HirElseBranch::If(if_expr) => {
+                (self.check_if_expr(function, if_expr), if_expr.cond.span)
+            }
+        };
+        self.expect_assignable(else_span, then_ty.clone(), else_ty.clone());
+
+        if then_ty == else_ty { then_ty } else { Ty::Unknown }
     }
 
     fn check_call(
@@ -561,7 +595,7 @@ mod tests {
     use runec_ast::SpannedStr;
     use runec_ast::expression::{FloatSuffix, IntSuffix};
     use runec_builtins::{PRINTLN, TypeBits};
-    use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral};
+    use runec_hir::expression::{HirBinaryOp, HirElseBranch, HirExpr, HirIfExpr, HirLiteral};
     use runec_hir::ids::HirId;
     use runec_hir::item::{HirFunction, HirItem};
     use runec_hir::map::HirMap;
@@ -790,6 +824,117 @@ mod tests {
             body: HirBlock { stmts: Box::new([]), tail: Some(Box::new(tail)), span: sp(0, 0) },
             span: sp(0, 0),
         })
+    }
+
+    fn value_block(expr: HirExpr<'static>, span: Span) -> HirBlock<'static> {
+        HirBlock { stmts: Box::new([]), tail: Some(Box::new(Spanned::new(expr, span))), span }
+    }
+
+    fn conditional(
+        cond: HirExpr<'static>,
+        then: HirExpr<'static>,
+        else_: Option<HirElseBranch<'static>>,
+    ) -> Spanned<HirExpr<'static>> {
+        s(HirExpr::If(HirIfExpr {
+            cond: Box::new(Spanned::new(cond, sp(3, 7))),
+            then: value_block(then, sp(8, 13)),
+            else_,
+        }))
+    }
+
+    #[test]
+    fn types_matching_conditional_branches() {
+        let expression = conditional(
+            HirExpr::Literal(HirLiteral::Bool(true)),
+            HirExpr::Literal(HirLiteral::Int { value: 1, suffix: None }),
+            Some(HirElseBranch::Block(value_block(
+                HirExpr::Literal(HirLiteral::Int { value: 2, suffix: None }),
+                sp(19, 24),
+            ))),
+        );
+        let mut hir = HirMap::new();
+        hir.push(function_with_tail(expression));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert!(result.diags.is_empty());
+        let HirItem::Function(function) = hir.get(HirId::from_usize(0)) else { panic!() };
+        assert_eq!(
+            result.info.ty_of_expr(function.id, function.body.tail.as_ref().unwrap()),
+            Ty::Int { signed: true, bits: TypeBits::B32 }
+        );
+    }
+
+    #[test]
+    fn rejects_non_boolean_condition() {
+        let expression = conditional(
+            HirExpr::Literal(HirLiteral::Int { value: 1, suffix: None }),
+            HirExpr::Literal(HirLiteral::Int { value: 2, suffix: None }),
+            Some(HirElseBranch::Block(value_block(
+                HirExpr::Literal(HirLiteral::Int { value: 3, suffix: None }),
+                sp(19, 24),
+            ))),
+        );
+        let mut hir = HirMap::new();
+        hir.push(function_with_tail(expression));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert_eq!(result.diags.len(), 1);
+        assert_eq!(result.diags[0].labels[0].span, sp(3, 7));
+        assert!(result.diags[0].message.message.contains("Bool"));
+    }
+
+    #[test]
+    fn rejects_mismatched_conditional_branches() {
+        let expression = conditional(
+            HirExpr::Literal(HirLiteral::Bool(true)),
+            HirExpr::Literal(HirLiteral::Int { value: 1, suffix: None }),
+            Some(HirElseBranch::Block(value_block(
+                HirExpr::Literal(HirLiteral::Bool(false)),
+                sp(19, 24),
+            ))),
+        );
+        let mut hir = HirMap::new();
+        hir.push(function_with_tail(expression));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert_eq!(result.diags.len(), 1);
+        assert_eq!(result.diags[0].labels[0].span, sp(19, 24));
+        assert!(result.diags[0].message.message.contains("expected type"));
+    }
+
+    #[test]
+    fn types_conditional_without_else_as_unit() {
+        let expression = conditional(
+            HirExpr::Literal(HirLiteral::Bool(true)),
+            HirExpr::Literal(HirLiteral::Int { value: 1, suffix: None }),
+            None,
+        );
+        let function_id = HirId::from_usize(0);
+        let mut hir = HirMap::new();
+        hir.push(HirItem::Function(HirFunction {
+            id: function_id,
+            name: SpannedStr::new("main", sp(0, 0)),
+            params: Box::new([]),
+            ret_ty: s(HirType::Unit),
+            body: HirBlock {
+                stmts: Box::new([]),
+                tail: Some(Box::new(expression)),
+                span: sp(0, 0),
+            },
+            span: sp(0, 0),
+        }));
+
+        let result = TypeChecker::new().check(&hir);
+
+        assert!(result.diags.is_empty());
+        let HirItem::Function(function) = hir.get(function_id) else { panic!() };
+        assert_eq!(
+            result.info.ty_of_expr(function_id, function.body.tail.as_ref().unwrap()),
+            Ty::Unit
+        );
     }
 
     #[test]
