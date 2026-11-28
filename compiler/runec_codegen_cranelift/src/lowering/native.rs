@@ -252,6 +252,9 @@ fn compile_function<M: Module>(
             )?;
             builder.ins().return_(&values);
         }
+        MirTerminator::Goto(_) | MirTerminator::Branch { .. } => {
+            return Err(error(messages::UNSUPPORTED_TERMINATOR, &[], function.span));
+        }
     }
     builder.finalize();
     module.define_function(id, &mut context).map_err(|error| backend(error, function.span))?;
