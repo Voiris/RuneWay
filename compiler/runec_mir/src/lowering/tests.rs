@@ -18,6 +18,7 @@ use runec_source::span::{Span, Spanned};
 use crate::block::{MirBinaryOp, MirRvalue, MirStmt, MirTerminator};
 use crate::constant::MirConstant;
 use crate::function::MirCallee;
+use crate::ids::MirBlockId;
 use crate::lowering::MirLowerer;
 use crate::operand::{MirImmediate, MirOperand};
 use crate::ty::{MirIntTy, MirTy};
@@ -289,6 +290,7 @@ fn lower_empty_main_function_shell() {
     assert_eq!(function.hir_id, HirId::from_usize(0));
     assert_eq!(function.name, "main");
     assert_eq!(function.ret_ty, MirTy::Unit);
+    assert_eq!(function.entry, MirBlockId::from_usize(0));
     assert_eq!(function.blocks.len(), 1);
     assert_eq!(function.blocks[0].terminator, MirTerminator::Return(None));
 }

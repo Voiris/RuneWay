@@ -16,7 +16,7 @@ use runec_source::span::Span;
 use crate::block::{MirBinaryOp, MirBlock, MirRvalue, MirStmt, MirTerminator};
 use crate::constant::MirConstant;
 use crate::function::{MirCallee, MirFunction};
-use crate::ids::MirLocalId;
+use crate::ids::{MirBlockId, MirLocalId};
 use crate::module::MirModule;
 use crate::operand::{MirImmediate, MirOperand, MirPlace};
 use crate::ty::{MirFloatTy, MirIntTy, MirTy};
@@ -41,8 +41,14 @@ pub struct MirLowerer<'src, 'info, 'diag> {
 struct FunctionLowerCtx<'src, 'mir> {
     function: HirId,
     lowered: &'mir mut MirFunction<'src>,
-    block: &'mir mut MirBlock,
+    current: MirBlockId,
     locals: &'mir mut HashMap<HirLocalId, MirLocalId>,
+}
+
+impl FunctionLowerCtx<'_, '_> {
+    fn block_mut(&mut self) -> &mut MirBlock {
+        &mut self.lowered.blocks[self.current.to_usize()]
+    }
 }
 
 impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
@@ -110,8 +116,7 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
 
         lowered.params = params.into_boxed_slice();
 
-        let block = self.lower_block(function.id, &function.body, &mut lowered, &mut locals);
-        lowered.entry = lowered.push_block(block);
+        lowered.entry = self.lower_block(function.id, &function.body, &mut lowered, &mut locals);
         Some(lowered)
     }
 
@@ -121,9 +126,9 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
         block: &HirBlock<'src>,
         lowered: &mut MirFunction<'src>,
         locals: &mut HashMap<HirLocalId, MirLocalId>,
-    ) -> MirBlock {
-        let mut mir_block = MirBlock::new(MirTerminator::Return(None));
-        let mut ctx = FunctionLowerCtx { function, lowered, block: &mut mir_block, locals };
+    ) -> MirBlockId {
+        let current = lowered.push_block(MirBlock::new(MirTerminator::Return(None)));
+        let mut ctx = FunctionLowerCtx { function, lowered, current, locals };
 
         for stmt in block.stmts.iter() {
             self.lower_stmt(stmt, &mut ctx);
@@ -132,10 +137,10 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
         if let Some(tail) = &block.tail
             && let Some(operand) = self.lower_expr(tail, &mut ctx)
         {
-            ctx.block.terminator = MirTerminator::Return(Some(operand));
+            ctx.block_mut().terminator = MirTerminator::Return(Some(operand));
         }
 
-        mir_block
+        current
     }
 
     fn lower_stmt(&mut self, stmt: &HirStmt<'src>, ctx: &mut FunctionLowerCtx<'src, '_>) {
@@ -165,7 +170,7 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
                     let Some(operand) = self.lower_expr(init, ctx) else {
                         return;
                     };
-                    ctx.block.stmts.push(MirStmt::Assign {
+                    ctx.block_mut().stmts.push(MirStmt::Assign {
                         dst: MirPlace::new(mir_local),
                         rhs: MirRvalue::Use(operand),
                         span: *span,
@@ -265,7 +270,7 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
             }
         };
         let dst = ctx.lowered.push_local(None, result_ty, expr.span);
-        ctx.block.stmts.push(MirStmt::Assign {
+        ctx.block_mut().stmts.push(MirStmt::Assign {
             dst: MirPlace::new(dst),
             rhs: MirRvalue::Binary { op, lhs, rhs },
             span: expr.span,
@@ -292,7 +297,7 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
         };
 
         let dst = ctx.lowered.push_local(None, ret_ty, expr.span);
-        ctx.block.stmts.push(MirStmt::Assign {
+        ctx.block_mut().stmts.push(MirStmt::Assign {
             dst: MirPlace::new(dst),
             rhs: MirRvalue::Call { callee, args },
             span: expr.span,
