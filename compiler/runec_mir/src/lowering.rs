@@ -4,7 +4,9 @@ use runec_builtins::{BuiltinLowering, builtin_decl};
 use runec_errors::diagnostics::Diagnostic;
 use runec_errors::labels::DiagLabel;
 use runec_errors::message::DiagMessage;
-use runec_hir::expression::{HirBinaryOp, HirExpr, HirLiteral, SpannedHirExpr};
+use runec_hir::expression::{
+    HirBinaryOp, HirElseBranch, HirExpr, HirIfExpr, HirLiteral, SpannedHirExpr,
+};
 use runec_hir::ids::{HirId, HirLocalId};
 use runec_hir::item::{HirFunction, HirItem};
 use runec_hir::map::HirMap;
@@ -206,10 +208,7 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
                     .and_then(|tail| self.lower_expr(tail, ctx))
                     .or(Some(MirOperand::Immediate(MirImmediate::Unit)))
             }
-            HirExpr::If(_) => {
-                self.push_unsupported_expr(expr.span, "conditional expression");
-                None
-            }
+            HirExpr::If(if_expr) => self.lower_if(expr, if_expr, ctx),
             HirExpr::Path(_) => {
                 self.push_unsupported_expr(expr.span, "unresolved path");
                 None
@@ -222,6 +221,91 @@ impl<'src, 'info, 'diag> MirLowerer<'src, 'info, 'diag> {
             HirExpr::Binary { lhs, rhs, op } => self.lower_binary(expr, lhs, rhs, *op, ctx),
             HirExpr::Error => None,
         }
+    }
+
+    fn lower_if(
+        &mut self,
+        expr: &SpannedHirExpr<'src>,
+        if_expr: &HirIfExpr<'src>,
+        ctx: &mut FunctionLowerCtx<'src, '_>,
+    ) -> Option<MirOperand> {
+        let ty = self.type_info.ty_of_expr(ctx.function, expr);
+        let Some(ty) = lower_ty(&ty) else {
+            self.push_unsupported_type(expr.span, &ty);
+            return None;
+        };
+
+        self.lower_if_with_ty(if_expr, ty, expr.span, ctx)
+    }
+
+    fn lower_if_with_ty(
+        &mut self,
+        if_expr: &HirIfExpr<'src>,
+        result_ty: MirTy,
+        span: Span,
+        ctx: &mut FunctionLowerCtx<'src, '_>,
+    ) -> Option<MirOperand> {
+        let condition = self.lower_expr(&if_expr.cond, ctx)?;
+        let result =
+            (result_ty != MirTy::Unit).then(|| ctx.lowered.push_local(None, result_ty, span));
+        let then_block = ctx.lowered.push_block(MirBlock::new(MirTerminator::Return(None)));
+        let else_block = ctx.lowered.push_block(MirBlock::new(MirTerminator::Return(None)));
+        let join_block = ctx.lowered.push_block(MirBlock::new(MirTerminator::Return(None)));
+
+        ctx.block_mut().terminator = MirTerminator::Branch { condition, then_block, else_block };
+
+        ctx.current = then_block;
+        let then_value = self.lower_block_value(&if_expr.then, ctx)?;
+        self.finish_conditional_branch(result, then_value, join_block, if_expr.then.span, ctx);
+
+        ctx.current = else_block;
+        let else_value = match &if_expr.else_ {
+            Some(HirElseBranch::Block(block)) => self.lower_block_value(block, ctx)?,
+            Some(HirElseBranch::If(if_expr)) => {
+                self.lower_if_with_ty(if_expr, result_ty, span, ctx)?
+            }
+            None => MirOperand::Immediate(MirImmediate::Unit),
+        };
+        self.finish_conditional_branch(result, else_value, join_block, span, ctx);
+
+        ctx.current = join_block;
+        Some(match result {
+            Some(local) => MirOperand::Copy(MirPlace::new(local)),
+            None => MirOperand::Immediate(MirImmediate::Unit),
+        })
+    }
+
+    fn lower_block_value(
+        &mut self,
+        block: &HirBlock<'src>,
+        ctx: &mut FunctionLowerCtx<'src, '_>,
+    ) -> Option<MirOperand> {
+        for stmt in block.stmts.iter() {
+            self.lower_stmt(stmt, ctx);
+        }
+
+        match &block.tail {
+            Some(tail) => self.lower_expr(tail, ctx),
+            None => Some(MirOperand::Immediate(MirImmediate::Unit)),
+        }
+    }
+
+    fn finish_conditional_branch(
+        &mut self,
+        result: Option<MirLocalId>,
+        value: MirOperand,
+        join_block: MirBlockId,
+        span: Span,
+        ctx: &mut FunctionLowerCtx<'src, '_>,
+    ) {
+        if let Some(result) = result {
+            ctx.block_mut().stmts.push(MirStmt::Assign {
+                dst: MirPlace::new(result),
+                rhs: MirRvalue::Use(value),
+                span,
+            });
+        }
+        ctx.block_mut().terminator = MirTerminator::Goto(join_block);
     }
 
     fn lower_binary(
