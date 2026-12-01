@@ -149,12 +149,56 @@ mod tests {
         module.entry = Some(main);
         module
     }
+
+    fn conditional_module() -> MirModule<'static> {
+        let mut module = MirModule::new();
+        let message = module.push_constant(MirConstant::Str("Hello, World!".into()));
+        let mut main = MirFunction::new(HirId::from_usize(0), "main", MirTy::Unit, span(), span());
+        let result = main.push_local(None, MirTy::Unit, span());
+        let entry = main.push_block(MirBlock::new(MirTerminator::Return(None)));
+
+        let mut then_block = MirBlock::new(MirTerminator::Return(None));
+        then_block.stmts.push(MirStmt::Assign {
+            dst: MirPlace::new(result),
+            rhs: MirRvalue::Call {
+                callee: MirCallee::Runtime(RUNTIME_PRINTLN),
+                args: Box::new([MirOperand::Constant(message)]),
+            },
+            span: span(),
+        });
+        let then_block = main.push_block(then_block);
+        let else_block = main.push_block(MirBlock::new(MirTerminator::Return(None)));
+        let join_block = main.push_block(MirBlock::new(MirTerminator::Return(None)));
+
+        main.blocks[entry.to_usize()].terminator = MirTerminator::Branch {
+            condition: MirOperand::Immediate(runec_mir::MirImmediate::Bool(true)),
+            then_block,
+            else_block,
+        };
+        main.blocks[then_block.to_usize()].terminator = MirTerminator::Goto(join_block);
+        main.blocks[else_block.to_usize()].terminator = MirTerminator::Goto(join_block);
+        main.entry = entry;
+        let main = module.push_function(main);
+        module.entry = Some(main);
+        module
+    }
     #[test]
     fn executes_shared_lowering() {
         CALLED.store(false, Ordering::SeqCst);
         let mut backend =
             JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
         backend.run(&hello_module()).unwrap();
+        assert!(CALLED.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn executes_conditional_control_flow() {
+        CALLED.store(false, Ordering::SeqCst);
+        let mut backend =
+            JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
+
+        backend.run(&conditional_module()).unwrap();
+
         assert!(CALLED.load(Ordering::SeqCst));
     }
 

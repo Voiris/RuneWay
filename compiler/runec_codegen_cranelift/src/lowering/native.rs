@@ -98,10 +98,14 @@ fn compile_function<M: Module>(
     context.func.name = UserFuncName::user(0, id.as_u32());
     let mut builder_context = FunctionBuilderContext::new();
     let mut builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
-    let entry = builder.create_block();
+    let blocks: Vec<_> = function.blocks.iter().map(|_| builder.create_block()).collect();
+    let entry_index = function.entry.to_usize();
+    let entry = blocks
+        .get(entry_index)
+        .copied()
+        .ok_or_else(|| error(messages::MISSING_ENTRY_BLOCK, &[], function.span))?;
     builder.append_block_params_for_function_params(entry);
     builder.switch_to_block(entry);
-    builder.seal_block(entry);
 
     let mut locals = Vec::with_capacity(function.locals.len());
     for local in &function.locals {
@@ -120,142 +124,180 @@ fn compile_function<M: Module>(
         }
     }
 
-    let block = function
-        .blocks
-        .get(function.entry.to_usize())
-        .ok_or_else(|| error(messages::MISSING_ENTRY_BLOCK, &[], function.span))?;
-    for stmt in &block.stmts {
-        let MirStmt::Assign { dst, rhs, span } = stmt;
-        let values = match rhs {
-            MirRvalue::Use(operand) => {
-                lower_operand(&mut builder, module, operand, &locals, constants, *span)?
-            }
-            MirRvalue::Call { callee, args } => {
-                let func_id = match callee {
-                    MirCallee::Runtime(id) => *runtimes.get(id).ok_or_else(|| {
-                        let function = format!("{id:?}");
-                        error(
-                            messages::UNSUPPORTED_RUNTIME_FUNCTION,
-                            &[("function", &function)],
+    let block_order = std::iter::once(entry_index)
+        .chain((0..function.blocks.len()).filter(|index| *index != entry_index));
+    for block_index in block_order {
+        if block_index != entry_index {
+            builder.switch_to_block(blocks[block_index]);
+        }
+        let block = &function.blocks[block_index];
+        for stmt in &block.stmts {
+            let MirStmt::Assign { dst, rhs, span } = stmt;
+            let values = match rhs {
+                MirRvalue::Use(operand) => {
+                    lower_operand(&mut builder, module, operand, &locals, constants, *span)?
+                }
+                MirRvalue::Call { callee, args } => {
+                    let func_id = match callee {
+                        MirCallee::Runtime(id) => *runtimes.get(id).ok_or_else(|| {
+                            let function = format!("{id:?}");
+                            error(
+                                messages::UNSUPPORTED_RUNTIME_FUNCTION,
+                                &[("function", &function)],
+                                *span,
+                            )
+                        })?,
+                        MirCallee::Function(id) => *functions.get(id).ok_or_else(|| {
+                            let function = format!("{id:?}");
+                            error(messages::UNKNOWN_FUNCTION, &[("function", &function)], *span)
+                        })?,
+                    };
+                    let func_ref = module.declare_func_in_func(func_id, builder.func);
+                    let mut call_args = Vec::new();
+                    for arg in args.iter() {
+                        call_args.extend(lower_operand(
+                            &mut builder,
+                            module,
+                            arg,
+                            &locals,
+                            constants,
                             *span,
-                        )
-                    })?,
-                    MirCallee::Function(id) => *functions.get(id).ok_or_else(|| {
-                        let function = format!("{id:?}");
-                        error(messages::UNKNOWN_FUNCTION, &[("function", &function)], *span)
-                    })?,
-                };
-                let func_ref = module.declare_func_in_func(func_id, builder.func);
-                let mut call_args = Vec::new();
-                for arg in args.iter() {
-                    call_args.extend(lower_operand(
-                        &mut builder,
-                        module,
-                        arg,
-                        &locals,
-                        constants,
-                        *span,
-                    )?);
+                        )?);
+                    }
+                    let call = builder.ins().call(func_ref, &call_args);
+                    builder.inst_results(call).to_vec()
                 }
-                let call = builder.ins().call(func_ref, &call_args);
-                builder.inst_results(call).to_vec()
+                MirRvalue::Binary { op, lhs, rhs } => {
+                    let lhs = lower_operand(&mut builder, module, lhs, &locals, constants, *span)?;
+                    let rhs = lower_operand(&mut builder, module, rhs, &locals, constants, *span)?;
+                    if lhs.len() != 1 || rhs.len() != 1 {
+                        return Err(error(messages::ABI_ARITY_MISMATCH, &[], *span));
+                    }
+                    match op {
+                        MirBinaryOp::Add => vec![builder.ins().iadd(lhs[0], rhs[0])],
+                        MirBinaryOp::Sub => vec![builder.ins().isub(lhs[0], rhs[0])],
+                        MirBinaryOp::Mul => vec![builder.ins().imul(lhs[0], rhs[0])],
+                        MirBinaryOp::Div { signed: true } => {
+                            vec![builder.ins().sdiv(lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Div { signed: false } => {
+                            vec![builder.ins().udiv(lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Rem { signed: true } => {
+                            vec![builder.ins().srem(lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Rem { signed: false } => {
+                            vec![builder.ins().urem(lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::BitOr => vec![builder.ins().bor(lhs[0], rhs[0])],
+                        MirBinaryOp::BitAnd => vec![builder.ins().band(lhs[0], rhs[0])],
+                        MirBinaryOp::BitXor => vec![builder.ins().bxor(lhs[0], rhs[0])],
+                        MirBinaryOp::Shl => vec![builder.ins().ishl(lhs[0], rhs[0])],
+                        MirBinaryOp::Shr { signed: true } => {
+                            vec![builder.ins().sshr(lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Shr { signed: false } => {
+                            vec![builder.ins().ushr(lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Eq => {
+                            vec![builder.ins().icmp(IntCC::Equal, lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Ne => {
+                            vec![builder.ins().icmp(IntCC::NotEqual, lhs[0], rhs[0])]
+                        }
+                        MirBinaryOp::Lt { signed } => vec![builder.ins().icmp(
+                            if *signed { IntCC::SignedLessThan } else { IntCC::UnsignedLessThan },
+                            lhs[0],
+                            rhs[0],
+                        )],
+                        MirBinaryOp::Le { signed } => vec![builder.ins().icmp(
+                            if *signed {
+                                IntCC::SignedLessThanOrEqual
+                            } else {
+                                IntCC::UnsignedLessThanOrEqual
+                            },
+                            lhs[0],
+                            rhs[0],
+                        )],
+                        MirBinaryOp::Gt { signed } => vec![builder.ins().icmp(
+                            if *signed {
+                                IntCC::SignedGreaterThan
+                            } else {
+                                IntCC::UnsignedGreaterThan
+                            },
+                            lhs[0],
+                            rhs[0],
+                        )],
+                        MirBinaryOp::Ge { signed } => vec![builder.ins().icmp(
+                            if *signed {
+                                IntCC::SignedGreaterThanOrEqual
+                            } else {
+                                IntCC::UnsignedGreaterThanOrEqual
+                            },
+                            lhs[0],
+                            rhs[0],
+                        )],
+                    }
+                }
+            };
+            let vars = &locals[dst.local.to_usize()];
+            if vars.len() != values.len() {
+                return Err(error(messages::ABI_ARITY_MISMATCH, &[], *span));
             }
-            MirRvalue::Binary { op, lhs, rhs } => {
-                let lhs = lower_operand(&mut builder, module, lhs, &locals, constants, *span)?;
-                let rhs = lower_operand(&mut builder, module, rhs, &locals, constants, *span)?;
-                if lhs.len() != 1 || rhs.len() != 1 {
-                    return Err(error(messages::ABI_ARITY_MISMATCH, &[], *span));
-                }
-                match op {
-                    MirBinaryOp::Add => vec![builder.ins().iadd(lhs[0], rhs[0])],
-                    MirBinaryOp::Sub => vec![builder.ins().isub(lhs[0], rhs[0])],
-                    MirBinaryOp::Mul => vec![builder.ins().imul(lhs[0], rhs[0])],
-                    MirBinaryOp::Div { signed: true } => {
-                        vec![builder.ins().sdiv(lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Div { signed: false } => {
-                        vec![builder.ins().udiv(lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Rem { signed: true } => {
-                        vec![builder.ins().srem(lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Rem { signed: false } => {
-                        vec![builder.ins().urem(lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::BitOr => vec![builder.ins().bor(lhs[0], rhs[0])],
-                    MirBinaryOp::BitAnd => vec![builder.ins().band(lhs[0], rhs[0])],
-                    MirBinaryOp::BitXor => vec![builder.ins().bxor(lhs[0], rhs[0])],
-                    MirBinaryOp::Shl => vec![builder.ins().ishl(lhs[0], rhs[0])],
-                    MirBinaryOp::Shr { signed: true } => {
-                        vec![builder.ins().sshr(lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Shr { signed: false } => {
-                        vec![builder.ins().ushr(lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Eq => {
-                        vec![builder.ins().icmp(IntCC::Equal, lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Ne => {
-                        vec![builder.ins().icmp(IntCC::NotEqual, lhs[0], rhs[0])]
-                    }
-                    MirBinaryOp::Lt { signed } => vec![builder.ins().icmp(
-                        if *signed { IntCC::SignedLessThan } else { IntCC::UnsignedLessThan },
-                        lhs[0],
-                        rhs[0],
-                    )],
-                    MirBinaryOp::Le { signed } => vec![builder.ins().icmp(
-                        if *signed {
-                            IntCC::SignedLessThanOrEqual
-                        } else {
-                            IntCC::UnsignedLessThanOrEqual
-                        },
-                        lhs[0],
-                        rhs[0],
-                    )],
-                    MirBinaryOp::Gt { signed } => vec![builder.ins().icmp(
-                        if *signed { IntCC::SignedGreaterThan } else { IntCC::UnsignedGreaterThan },
-                        lhs[0],
-                        rhs[0],
-                    )],
-                    MirBinaryOp::Ge { signed } => vec![builder.ins().icmp(
-                        if *signed {
-                            IntCC::SignedGreaterThanOrEqual
-                        } else {
-                            IntCC::UnsignedGreaterThanOrEqual
-                        },
-                        lhs[0],
-                        rhs[0],
-                    )],
-                }
+            for (var, value) in vars.iter().zip(values) {
+                builder.def_var(*var, value);
             }
-        };
-        let vars = &locals[dst.local.to_usize()];
-        if vars.len() != values.len() {
-            return Err(error(messages::ABI_ARITY_MISMATCH, &[], *span));
         }
-        for (var, value) in vars.iter().zip(values) {
-            builder.def_var(*var, value);
+        match &block.terminator {
+            MirTerminator::Return(None) => {
+                builder.ins().return_(&[]);
+            }
+            MirTerminator::Return(Some(operand)) => {
+                let values = lower_operand(
+                    &mut builder,
+                    module,
+                    operand,
+                    &locals,
+                    constants,
+                    function.ret_span,
+                )?;
+                builder.ins().return_(&values);
+            }
+            MirTerminator::Goto(target) => {
+                let target_index = target.to_usize();
+                let target = blocks.get(target_index).copied().ok_or_else(|| {
+                    let block = target_index.to_string();
+                    error(messages::UNKNOWN_BLOCK, &[("block", &block)], function.span)
+                })?;
+                builder.ins().jump(target, &[]);
+            }
+            MirTerminator::Branch { condition, then_block, else_block } => {
+                let condition = lower_operand(
+                    &mut builder,
+                    module,
+                    condition,
+                    &locals,
+                    constants,
+                    function.span,
+                )?;
+                if condition.len() != 1 {
+                    return Err(error(messages::ABI_ARITY_MISMATCH, &[], function.span));
+                }
+                let then_index = then_block.to_usize();
+                let then_block = blocks.get(then_index).copied().ok_or_else(|| {
+                    let block = then_index.to_string();
+                    error(messages::UNKNOWN_BLOCK, &[("block", &block)], function.span)
+                })?;
+                let else_index = else_block.to_usize();
+                let else_block = blocks.get(else_index).copied().ok_or_else(|| {
+                    let block = else_index.to_string();
+                    error(messages::UNKNOWN_BLOCK, &[("block", &block)], function.span)
+                })?;
+                builder.ins().brif(condition[0], then_block, &[], else_block, &[]);
+            }
         }
     }
-    match &block.terminator {
-        MirTerminator::Return(None) => {
-            builder.ins().return_(&[]);
-        }
-        MirTerminator::Return(Some(operand)) => {
-            let values = lower_operand(
-                &mut builder,
-                module,
-                operand,
-                &locals,
-                constants,
-                function.ret_span,
-            )?;
-            builder.ins().return_(&values);
-        }
-        MirTerminator::Goto(_) | MirTerminator::Branch { .. } => {
-            return Err(error(messages::UNSUPPORTED_TERMINATOR, &[], function.span));
-        }
-    }
+    builder.seal_all_blocks();
     builder.finalize();
     module.define_function(id, &mut context).map_err(|error| backend(error, function.span))?;
     module.clear_context(&mut context);
