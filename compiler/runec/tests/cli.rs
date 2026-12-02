@@ -16,6 +16,10 @@ fn integer_operations() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example/integer_addition.rnw")
 }
 
+fn fibonacci() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example/fibonacci.rnw")
+}
+
 #[test]
 fn jit_runs_compilation_unit_and_accepts_program_arguments() {
     let output = Command::new(runec())
@@ -35,6 +39,15 @@ fn jit_runs_compilation_unit_and_accepts_program_arguments() {
 #[test]
 fn jit_compiles_integer_operations() {
     let output = Command::new(runec()).arg(integer_operations()).arg("--jit").output().unwrap();
+
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(output.stdout.is_empty());
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn jit_executes_recursive_fibonacci() {
+    let output = Command::new(runec()).arg(fibonacci()).arg("--jit").output().unwrap();
 
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(output.stdout.is_empty());
