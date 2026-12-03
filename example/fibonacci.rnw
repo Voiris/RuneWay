@@ -7,5 +7,9 @@ act fibonacci(n: int) -> int {
 }
 
 act main() {
-    fibonacci(10);
+    if fibonacci(10) == 55 {
+        println("55");
+    } else {
+        println("unexpected result");
+    }
 }

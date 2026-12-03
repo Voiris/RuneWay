@@ -50,7 +50,7 @@ fn jit_executes_recursive_fibonacci() {
     let output = Command::new(runec()).arg(fibonacci()).arg("--jit").output().unwrap();
 
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, b"55\n");
     assert!(output.stderr.is_empty());
 }
 
