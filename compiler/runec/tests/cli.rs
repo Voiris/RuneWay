@@ -130,6 +130,26 @@ fn emits_a_standalone_binary() {
     assert_eq!(output.stdout, b"Hello, World!\n");
 }
 
+#[test]
+fn emits_recursive_fibonacci_binary() {
+    let temp = TempDir::new();
+    let executable = temp.path.join(format!("fibonacci{}", std::env::consts::EXE_SUFFIX));
+    let output = Command::new(runec())
+        .arg(fibonacci())
+        .arg("--emit")
+        .arg("binary")
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let output = Command::new(executable).output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"55\n");
+    assert!(output.stderr.is_empty());
+}
+
 struct TempDir {
     path: PathBuf,
 }
