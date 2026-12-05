@@ -150,7 +150,7 @@ mod tests {
         module
     }
 
-    fn conditional_module() -> MirModule<'static> {
+    fn conditional_module(condition: bool) -> MirModule<'static> {
         let mut module = MirModule::new();
         let message = module.push_constant(MirConstant::Str("Hello, World!".into()));
         let mut main = MirFunction::new(HirId::from_usize(0), "main", MirTy::Unit, span(), span());
@@ -171,7 +171,7 @@ mod tests {
         let join_block = main.push_block(MirBlock::new(MirTerminator::Return(None)));
 
         main.blocks[entry.to_usize()].terminator = MirTerminator::Branch {
-            condition: MirOperand::Immediate(runec_mir::MirImmediate::Bool(true)),
+            condition: MirOperand::Immediate(runec_mir::MirImmediate::Bool(condition)),
             then_block,
             else_block,
         };
@@ -197,9 +197,20 @@ mod tests {
         let mut backend =
             JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
 
-        backend.run(&conditional_module()).unwrap();
+        backend.run(&conditional_module(true)).unwrap();
 
         assert!(CALLED.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn skips_true_branch_when_condition_is_false() {
+        CALLED.store(false, Ordering::SeqCst);
+        let mut backend =
+            JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
+
+        backend.run(&conditional_module(false)).unwrap();
+
+        assert!(!CALLED.load(Ordering::SeqCst));
     }
 
     #[test]
