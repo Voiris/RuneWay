@@ -18,9 +18,10 @@
 - [x] Integer arithmetic (`+`, `-`, `*`, `/`, `%`)
 - [x] Integer bitwise operations (`&`, `|`, `^`, `<<`, `>>`)
 - [x] Integer comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`)
+- [x] Conditional expressions (`if`, `else if`, `else`)
 - [ ] Remaining binary and unary operations
 - [ ] String Interpolation (`f"..."`, `r"..."`, `fr"..."`)
-- [ ] Logic and Loops (`if`, `while`, `for`, `loop`)
+- [ ] Loops (`while`, `for`, `loop`)
 - [ ] Constants (`const PI: float = 3.14`)
 - [ ] Generic types (`SomeType<T, E, 3>`)
 - [ ] Assignments and destructuring lowering
@@ -81,8 +82,8 @@ AST
 ```
 
 HIR currently represents functions, parameters, local bindings, literals, blocks, paths, calls,
-tuple types, and array types. Resolved value paths use a common `Res` representation for locals,
-definitions, and compiler-provided built-ins.
+conditional expressions, tuple types, and array types. Resolved value paths use a common `Res`
+representation for locals, definitions, and compiler-provided built-ins.
 
 Semantic analysis currently provides:
 
@@ -94,8 +95,9 @@ Semantic analysis currently provides:
 - built-in contract constraints such as `Display`.
 
 MIR and codegen support the subset represented by HIR: functions, locals, primitive literals,
-blocks, user and runtime calls, and returns. JIT and AOT share the same Cranelift IR generation.
-The stages are connected by `runec` into source-to-binary and source-to-JIT pipelines.
+blocks, conditional branches, user and runtime calls, and returns. JIT and AOT share the same
+Cranelift IR generation. The stages are connected by `runec` into source-to-binary and
+source-to-JIT pipelines.
 
 ### Compiler Crates
 
