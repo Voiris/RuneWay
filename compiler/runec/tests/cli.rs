@@ -150,6 +150,47 @@ fn emits_recursive_fibonacci_binary() {
     assert!(output.stderr.is_empty());
 }
 
+#[test]
+fn conditional_fixtures_match_in_jit_and_aot() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/conditionals");
+    let mut sources: Vec<_> = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "rnw"))
+        .collect();
+    sources.sort();
+    assert!(!sources.is_empty());
+    let temp = TempDir::new();
+    for (index, source) in sources.iter().enumerate() {
+        let expected = std::fs::read_to_string(source.with_extension("stdout")).unwrap();
+        let expected = expected.replace("\r\n", "\n");
+        let jit = Command::new(runec()).arg(source).arg("--jit").output().unwrap();
+        assert!(
+            jit.status.success(),
+            "{}: {}",
+            source.display(),
+            String::from_utf8_lossy(&jit.stderr)
+        );
+        assert_eq!(jit.stdout, expected.as_bytes(), "JIT: {}", source.display());
+        assert!(jit.stderr.is_empty());
+
+        let executable =
+            temp.path.join(format!("conditional-{index}{}", std::env::consts::EXE_SUFFIX));
+        let compile =
+            Command::new(runec()).arg(source).arg("-o").arg(&executable).output().unwrap();
+        assert!(
+            compile.status.success(),
+            "{}: {}",
+            source.display(),
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        let aot = Command::new(executable).output().unwrap();
+        assert!(aot.status.success(), "{}", source.display());
+        assert_eq!(aot.stdout, expected.as_bytes(), "AOT: {}", source.display());
+        assert!(aot.stderr.is_empty());
+    }
+}
+
 struct TempDir {
     path: PathBuf,
 }
