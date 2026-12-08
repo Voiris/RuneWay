@@ -1,0 +1,4 @@
+act choose(a: bool, b: bool) {
+    if a { if b { println("both"); } else { println("first"); } } else { println("neither"); }
+}
+act main() { choose(true, true); choose(true, false); choose(false, true); }
