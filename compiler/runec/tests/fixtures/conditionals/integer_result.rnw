@@ -1,0 +1,2 @@
+act choose(flag: bool) -> int { if flag { 12 } else { 34 } }
+act main() { if choose(true) + choose(false) == 46 { println("correct"); } else { println("wrong"); } }
