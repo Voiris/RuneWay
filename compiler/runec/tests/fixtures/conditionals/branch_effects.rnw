@@ -1,0 +1,2 @@
+act choose(flag: bool) { if flag { println("then"); } else { println("else"); } println("join"); }
+act main() { choose(true); choose(false); }
