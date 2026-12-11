@@ -1,0 +1,2 @@
+act choose(flag: bool) { if flag { println("selected"); } println("after"); }
+act main() { choose(false); choose(true); }
