@@ -1,0 +1,2 @@
+act choose(flag: bool) -> int { if flag { let left = 7; left } else { let right = 9; right } }
+act main() { let value = 100; if choose(true) + choose(false) + value == 116 { println("scoped"); } else { println("wrong"); } }
