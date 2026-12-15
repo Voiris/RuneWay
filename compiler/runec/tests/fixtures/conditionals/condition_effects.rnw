@@ -1,0 +1,2 @@
+act condition() -> bool { println("condition"); true }
+act main() { if condition() { println("branch"); } else { println("wrong"); } println("after"); }
