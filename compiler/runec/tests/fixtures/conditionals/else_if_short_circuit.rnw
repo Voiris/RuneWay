@@ -1,0 +1,16 @@
+act fallback() -> bool {
+    println("unexpected condition");
+    true
+}
+
+act choose(first: bool) {
+    if first {
+        println("first");
+    } else if fallback() {
+        println("fallback");
+    }
+}
+
+act main() {
+    choose(true);
+}
