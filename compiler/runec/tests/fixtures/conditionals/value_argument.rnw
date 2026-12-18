@@ -1,0 +1,7 @@
+act show(value: str) {
+    println(value);
+}
+
+act main() {
+    show(if false { "wrong" } else { "argument" });
+}
