@@ -1,0 +1,4 @@
+act main() {
+    let value = if true { "bound" } else { "wrong" };
+    println(value);
+}
