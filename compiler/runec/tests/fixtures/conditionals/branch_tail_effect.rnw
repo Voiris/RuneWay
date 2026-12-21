@@ -1,0 +1,12 @@
+act choose(flag: bool) -> str {
+    if flag {
+        println("selected");
+        "value"
+    } else {
+        "wrong"
+    }
+}
+
+act main() {
+    println(choose(true));
+}
