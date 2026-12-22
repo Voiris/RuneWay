@@ -1,0 +1,7 @@
+act main() {
+    if (if false { false } else { true }) {
+        println("taken");
+    } else {
+        println("wrong");
+    }
+}
