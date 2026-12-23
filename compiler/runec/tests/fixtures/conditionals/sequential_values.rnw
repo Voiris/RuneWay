@@ -1,0 +1,6 @@
+act main() {
+    let left = if true { "left" } else { "wrong" };
+    let right = if false { "wrong" } else { "right" };
+    println(left);
+    println(right);
+}
