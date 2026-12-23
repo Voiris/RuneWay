@@ -105,7 +105,7 @@ fn native_isa(diagnostic_span: Span) -> CodegenResult<OwnedTargetIsa> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::cell::Cell;
 
     use runec_abi::RUNTIME_PRINTLN;
     use runec_hir::ids::HirId;
@@ -119,13 +119,15 @@ mod tests {
 
     use super::JitBackend;
 
-    static CALLED: AtomicBool = AtomicBool::new(false);
+    thread_local! {
+        static CALLED: Cell<bool> = const { Cell::new(false) };
+    }
     unsafe extern "C" fn test_println(ptr: *const u8, len: usize) {
         // SAFETY: the generated call passes the pointer and length of the
         // live string constant stored in hello_module.
         let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
         assert_eq!(bytes, b"Hello, World!");
-        CALLED.store(true, Ordering::SeqCst);
+        CALLED.set(true);
     }
     fn span() -> Span {
         Span::new(BytePos::from_usize(0), BytePos::from_usize(1), SourceId::from_usize(0))
@@ -184,42 +186,42 @@ mod tests {
     }
     #[test]
     fn executes_shared_lowering() {
-        CALLED.store(false, Ordering::SeqCst);
+        CALLED.set(false);
         let mut backend =
             JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
         backend.run(&hello_module()).unwrap();
-        assert!(CALLED.load(Ordering::SeqCst));
+        assert!(CALLED.get());
     }
 
     #[test]
     fn executes_conditional_control_flow() {
-        CALLED.store(false, Ordering::SeqCst);
+        CALLED.set(false);
         let mut backend =
             JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
 
         backend.run(&conditional_module(true)).unwrap();
 
-        assert!(CALLED.load(Ordering::SeqCst));
+        assert!(CALLED.get());
     }
 
     #[test]
     fn skips_true_branch_when_condition_is_false() {
-        CALLED.store(false, Ordering::SeqCst);
+        CALLED.set(false);
         let mut backend =
             JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
 
         backend.run(&conditional_module(false)).unwrap();
 
-        assert!(!CALLED.load(Ordering::SeqCst));
+        assert!(!CALLED.get());
     }
 
     #[test]
     fn measures_jit_stages() {
-        CALLED.store(false, Ordering::SeqCst);
+        CALLED.set(false);
         let mut backend =
             JitBackend::new([("__runeway_println", test_println as *const u8)], span()).unwrap();
         let timings = backend.run_benchmarked(&hello_module()).unwrap();
-        assert!(CALLED.load(Ordering::SeqCst));
+        assert!(CALLED.get());
         assert!(timings.codegen + timings.finalization + timings.execution > Default::default());
     }
 }
