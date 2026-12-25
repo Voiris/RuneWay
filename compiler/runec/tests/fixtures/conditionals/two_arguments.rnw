@@ -1,0 +1,8 @@
+act show(first: str, second: str) {
+    println(first);
+    println(second);
+}
+
+act main() {
+    show(if true { "first" } else { "wrong" }, if false { "wrong" } else { "second" });
+}
