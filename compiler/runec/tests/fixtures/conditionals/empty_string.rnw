@@ -1,0 +1,5 @@
+act main() {
+    let value = if false { "wrong" } else { "" };
+    println(value);
+    println("after");
+}
