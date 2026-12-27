@@ -1,0 +1,8 @@
+act main() {
+    let value = 5 * (if false { 1 } else { 6 });
+    if value == 30 {
+        println("correct");
+    } else {
+        println("wrong");
+    }
+}
