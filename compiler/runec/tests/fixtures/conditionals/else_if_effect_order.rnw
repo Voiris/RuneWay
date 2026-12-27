@@ -1,0 +1,19 @@
+act first() -> bool {
+    println("first");
+    false
+}
+
+act second() -> bool {
+    println("second");
+    true
+}
+
+act main() {
+    if first() {
+        println("wrong");
+    } else if second() {
+        println("selected");
+    } else {
+        println("wrong");
+    }
+}
