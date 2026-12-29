@@ -1,0 +1,5 @@
+act main() {
+    if (if true { 7 } else { 0 }) == 7 {
+        println("matched");
+    }
+}
