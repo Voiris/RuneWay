@@ -1,0 +1,18 @@
+act label(flag: bool) -> str {
+    if flag {
+        println("first evaluated");
+        "first"
+    } else {
+        println("second evaluated");
+        "second"
+    }
+}
+
+act show(first: str, second: str) {
+    println(first);
+    println(second);
+}
+
+act main() {
+    show(label(true), label(false));
+}
