@@ -1,0 +1,7 @@
+act main() {
+    if true {
+        print("one");
+        println(" two");
+    }
+    println("three");
+}
